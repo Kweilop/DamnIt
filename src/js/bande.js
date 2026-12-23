@@ -1,13 +1,13 @@
 // Module bande-son : 8 bandes, doublure à kicks, mixage, éditeur de clip, bibliothèque
 import { S, edit, changed, getSound, samples, findClip, clipEnd, projectEnd, onChange } from './state.js';
 import { engine, recorder, kickBuffer } from './engine.js';
-import { h, slider, select, toast, fit, drawWave, drag, confirmBox } from './ui.js';
+import { h, slider, select, toast, fit, drawWave, drag, confirmBox, dialog } from './ui.js';
 import { SAMPLES, SYNTHS, KIT, STYLES, FACTORY, noteName } from './presets.js';
-import { place, clipFor, importFiles, AUDIO_FILTER, isKick, removeClips, duplicate, splitAtHead, mergeTracks, selTrack, newClip } from './actions.js';
+import { place, clipFor, kickNote, importFiles, AUDIO_FILTER, isKick, removeClips, duplicate, splitAtHead, mergeTracks, selTrack, newClip } from './actions.js';
 import { SR } from './dsp.js';
 
 const root = document.getElementById('bande'), HEAD = 226;
-let ppb = 8, snap = 1, tab = 'mix', kickTab = 'raw', search = '', openLab = () => {};
+let ppb = 20, snap = 1, tab = 'mix', kickTab = 'raw', search = '', openLab = () => {};
 const tl = h('div', { id: 'tl' }), biblio = h('aside', { id: 'biblio', 'aria-label': 'Sons' }), bas = h('div', { id: 'bas' });
 const kicksEl = h('section', { id: 'kicks', 'aria-label': 'Kicks' }), regl = h('section', { id: 'reglages' });
 const tete = h('div', { id: 'tete' });
@@ -94,13 +94,13 @@ function grab(e, c, ti, el) {
 function renderTimeline() {
   const p = S.project, W = width() * ppb, sx = tl.scrollLeft, sy = tl.scrollTop, laneH = Math.max(46, Math.floor((tl.clientHeight - 40 - 12) / 8));
   const active = document.activeElement?.closest?.('.head') && document.activeElement.getAttribute('aria-label');
-  ruler = h('div', { id: 'ruler', style: { width: W + 'px' }, title: 'Clic : déplacer la lecture. Glisser : choisir la boucle.', onpointerdown: rulerDown });
+  ruler = h('div', { id: 'ruler', style: { width: W + 'px' }, title: 'Clic : déplacer la lecture. Glisser : choisir la boucle. Double-clic : ajouter un repère.', onpointerdown: rulerDown });
   const step = [1, 2, 4, 8, 16, 32].find(b => b * 4 * ppb > 44) || 32;
   for (let b = 0; b * 4 < width(); b += step) ruler.append(h('span', { className: 'm', style: { left: b * 4 * ppb + 'px' } }, b + 1));
   p.markers.forEach((m, i) => { const w = p.markers[i + 1] ? (p.markers[i + 1].beat - m.beat) * ppb : 200; ruler.append(h('span', { className: 's', title: m.name, style: { left: m.beat * ppb + 'px', 'max-width': w + 'px' } }, m.name)); });
   if (p.loop.b > p.loop.a) ruler.append(h('div', { className: 'loop ' + (p.loop.on ? '' : 'off'), style: { left: p.loop.a * ppb + 'px', width: (p.loop.b - p.loop.a) * ppb + 'px' } }));
   const coin = h('div', { className: 'coin' }, h('button', { title: 'Dézoomer', 'aria-label': 'Dézoomer', onclick: () => zoom(1 / 1.5) }, '−'), h('button', { title: 'Zoomer (Ctrl+molette)', 'aria-label': 'Zoomer', onclick: () => zoom(1.5) }, '+'),
-    h('span', { style: { 'margin-left': 'auto' } }, 'Grille'), select('Grille', [[4, 'Mesure'], [1, 'Temps'], [0.5, '1/2'], [0.25, '1/4'], [0, 'Libre']], snap, v => { snap = +v; }));
+    h('button', { title: 'Nommer la partie qui commence à la tête de lecture (ou double-clic sur la règle)', onclick: () => markerBox(Math.round(engine.beat() / 4) * 4) }, 'Repère'), h('span', { className: 'pousse' }), select('Grille', [[4, 'Mesure'], [1, 'Temps'], [0.5, '1/2'], [0.25, '1/4'], [0, 'Libre']], snap, v => { snap = +v; }));
   const next = new Map(); lanes = [];
   const rows = p.tracks.map((t, i) => {
     const lane = h('div', { className: `lane ${S.selTracks.has(i) ? 'sel' : ''}`, 'data-i': i, style: { width: W + 'px', height: laneH + 'px', 'background-size': `${ppb * 16}px 100%, ${ppb * (ppb > 14 ? 1 : 4)}px 100%` },
@@ -113,7 +113,7 @@ function renderTimeline() {
   cache = next;
   tl.replaceChildren(h('div', { className: 'rang regle' }, coin, ruler), ...rows, tete);
   tete.style.height = 40 + laneH * 8 + 'px';
-  if (!projectEnd()) tl.append(h('p', { className: 'vide' }, 'Tes 8 bandes sont vides. Glisse un son ou un kick ici, ou compose une track entière avec « Nouvelle track ».'));
+  if (!projectEnd()) tl.append(h('p', { className: 'vide' }, 'Tes 8 bandes sont vides. Glisse un kick ou un son sur une bande, puis écris tes notes dans le clip. Allonge le clip par son bord droit pour répéter le motif. Pour t’enregistrer, arme une bande avec ● et appuie sur R.'));
   tl.scrollLeft = sx; tl.scrollTop = sy; if (active) [...tl.querySelectorAll('.head [aria-label]')].find(x => x.getAttribute('aria-label') === active)?.focus({ preventScroll: true });
 }
 // Le premier clic redessine la bande, donc le navigateur ne voit pas de double-clic : on le repère ici.
@@ -126,12 +126,23 @@ tl.addEventListener('pointerdown', e => {
 function doubleClick(x, y) {
   const el = document.elementFromPoint(x, y); if (!el) return;
   if (el.matches('.nom')) { el.readOnly = false; el.focus(); el.select(); return; }
+  if (el.closest('#ruler')) return markerBox(Math.round((x - ruler.getBoundingClientRect().left) / ppb / 4) * 4);
   if (el.closest('.clip')) { tab = 'clip'; renderBottom(); return; }
   if (el.matches('.lane')) newPattern(+el.dataset.i, (x - el.getBoundingClientRect().left) / ppb);
 }
+export function openClip() { tab = 'clip'; }
+function put(id, ti, beat) { const c = place(id, ti, beat); if (c?.type === 'notes') tab = 'clip'; changed('sel'); }
+/** Repères de structure au-dessus des bandes : ajouter, renommer, retirer. */
+function markerBox(beat) {
+  const old = S.project.markers.find(m => m.beat === beat), name = h('input', { type: 'text', value: old?.name || '', maxLength: 40, autofocus: true });
+  const save = n => { d.close(); if (n) edit(p => { p.markers = [...p.markers.filter(m => m.beat !== beat), { beat, name: n }].sort((a, b) => a.beat - b.beat); }); };
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') save(name.value.trim()); });
+  const d = dialog(h('h2', {}, `Repère, mesure ${beat / 4 + 1}`), h('p', {}, 'Nomme les parties de ta track pour t’y retrouver.'), h('div', { className: 'reperes' }, ['Intro', 'Break', 'Montée', 'Drop', 'Pont', 'Sortie'].map(n => h('button', { onclick: () => save(n) }, n))),
+    h('label', {}, 'Autre nom', name), h('div', { className: 'fin' }, old && h('button', { onclick: () => { d.close(); edit(p => { p.markers = p.markers.filter(m => m.beat !== beat); }); } }, 'Retirer'), h('button', { onclick: () => d.close() }, 'Annuler'), h('button', { className: 'fort', onclick: () => save(name.value.trim()) }, old ? 'Renommer' : 'Ajouter')));
+}
 function newPattern(i, beat) {
   const last = S.project.tracks[i].clips.findLast(c => c.type === 'notes')?.sound, s = getSound(last) || getSound(i === 0 ? S.kick : i === 1 ? 'kit:909' : 'syn:supersaw'), start = Math.floor(beat / 4) * 4;
-  const c = isKick(s) || s.kind === 'kit' ? clipFor(s, start) : newClip({ sound: s.id, start, len: 16, loop: 16, notes: [] });
+  const c = s.kind === 'sample' && !isKick(s) ? newClip({ sound: s.id, start, len: 4, loop: 4, notes: [] }) : clipFor(s, start);
   edit(p => p.tracks[i].clips.push(c)); S.selClips = new Set([c.id]); tab = 'clip'; changed('sel');
 }
 function zoom(f, cx = 300) { const at = (tl.scrollLeft + cx) / ppb; ppb = Math.max(1.2, Math.min(120, ppb * f)); renderTimeline(); tl.scrollLeft = at * ppb - cx; }
@@ -144,7 +155,7 @@ function rulerDown(e) {
 }
 async function drop(e, i) {
   e.preventDefault(); lanes[i]?.classList.remove('drop'); const beat = Math.max(0, snapTo(e.offsetX / ppb)), id = e.dataTransfer.getData('text/damnit');
-  if (id) { place(id, i, e.target.classList.contains('lane') ? beat : Math.max(0, snapTo((e.clientX - lanes[i].getBoundingClientRect().left) / ppb))); return changed('sel'); }
+  if (id) { put(id, i, e.target.classList.contains('lane') ? beat : Math.max(0, snapTo((e.clientX - lanes[i].getBoundingClientRect().left) / ppb))); return; }
   let at = beat; const files = await Promise.all([...e.dataTransfer.files].map(async f => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
   for (const s of await importFiles(files)) { const c = place(s, i, at); at += Math.ceil(c.len); }
 }
@@ -153,7 +164,7 @@ async function drop(e, i) {
 const kickWave = snd => (snd.kind === 'kick' ? kickBuffer(snd.p).getChannelData(0) : samples.get(snd.sampleId)?.ch[0]);
 const dragSrc = id => ({ draggable: true, ondragstart: e => { e.dataTransfer.setData('text/damnit', id); e.dataTransfer.effectAllowed = 'copy'; } });
 function renderKicks() {
-  const own = S.project.sounds.filter(isKick), all = [...FACTORY.values()].filter(isKick);
+  const own = S.project.sounds.filter(isKick), all = [...FACTORY.values()].filter(isKick).sort((a, b) => !!b.notes - !!a.notes); // les kicks originaux, validés à l’oreille, d’abord
   const list = kickTab === 'miens' ? own : kickTab === 'autres' ? all.filter(k => !k.style) : all.filter(k => k.style === kickTab);
   const top = kicksEl.querySelector('.pads')?.scrollTop || 0;
   const pads = list.map(k => {
@@ -163,12 +174,12 @@ function renderKicks() {
   const k = getSound(S.kick);
   kicksEl.replaceChildren(h('div', { className: 'ligne' }, h('h2', {}, 'Kicks'), h('span', { className: 'pousse' }), h('div', { className: 'seg', role: 'tablist' }, [['raw', 'Raw'], ['hardcore', 'Hardcore'], ['uptempo', 'Uptempo'], ['autres', '909/808'], ['miens', 'Miens']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(kickTab === id), onclick: () => { kickTab = id; renderKicks(); } }, n)))),
     pads.length ? h('div', { className: 'pads' }, pads) : h('div', { className: 'pads', style: { display: 'block' } }, 'Aucun kick à toi pour l’instant. Choisis un kick puis « Modifier », ou importe un WAV.'),
-    h('div', { className: 'ligne' }, h('button', { disabled: !k, title: 'Pose 4 mesures sur la bande sélectionnée, à la tête de lecture', onclick: () => { place(S.kick, selTrack(), Math.floor(engine.beat() / 4) * 4); changed('sel'); } }, 'Poser 4 mesures'),
+    h('div', { className: 'ligne' }, h('button', { disabled: !k, title: 'Ajoute une mesure vide sur la bande sélectionnée, à la tête de lecture : à toi d’y placer les coups', onclick: () => put(S.kick, selTrack(), Math.floor(engine.beat() / 4) * 4) }, 'Poser'),
       h('button', { disabled: !k, title: 'Remplace le kick des clips sélectionnés, ou de toute la bande sélectionnée', onclick: swapKick }, 'Remplacer'),
       kickTab === 'miens' ? h('button', { onclick: async () => { for (const id of await importFiles(await window.damnit.open({ filters: AUDIO_FILTER, multi: true }), 'kick')) S.kick = id; renderKicks(); } }, 'Importer') : h('button', { disabled: !k, onclick: () => openLab(S.kick) }, 'Modifier')));
   kicksEl.querySelector('.pads').scrollTop = top;
 }
-const tuned = k => clipFor(k, 0).notes[0].n;
+const tuned = kickNote;
 function swapKick() {
   const k = getSound(S.kick), t = S.project.tracks[selTrack()], hit = c => c.type === 'notes' && isKick(getSound(c.sound)) && (![...S.selClips].some(id => isKick(getSound(findClip(id)[0]?.sound))) || S.selClips.has(c.id));
   const cl = S.selClips.size ? S.project.tracks.flatMap(x => x.clips).filter(c => S.selClips.has(c.id) && isKick(getSound(c.sound))) : t.clips.filter(hit);
@@ -206,7 +217,7 @@ let gridStep = 0.25, gridTop = null;
 function clipPanel() {
   const [c, t] = findClip([...S.selClips][0]); if (!c) return h('div', { className: 'mix' }, h('p', {}, 'Sélectionne un clip dans une bande pour modifier ses notes, son volume, ses fondus et son filtre.'));
   const snd = getSound(c.sound), up = (fn, tag) => edit(() => { const [k] = findClip(c.id); fn(k); }, tag && 's:' + tag + c.id), P = '%01';
-  const choices = [...(isKick(snd) ? [...FACTORY.values()].filter(isKick) : c.type === 'notes' ? [KIT, ...SYNTHS, ...SAMPLES.filter(s => !isKick(s))] : []), ...S.project.sounds.filter(s => (c.type === 'audio' ? s.kind === 'sample' : true) && isKick(s) === isKick(snd))];
+  const choices = [...(isKick(snd) ? [...FACTORY.values()].filter(isKick).sort((a, b) => !!b.notes - !!a.notes) : c.type === 'notes' ? [KIT, ...SYNTHS, ...SAMPLES.filter(s => !isKick(s))] : []), ...S.project.sounds.filter(s => (c.type === 'audio' ? s.kind === 'sample' : true) && isKick(s) === isKick(snd))];
   const props = h('div', { className: 'props' },
     h('label', {}, 'Son', select('Son du clip', (snd ? [[c.sound, snd.name], ...choices.filter(s => s.id !== c.sound).map(s => [s.id, s.name])] : [['', 'Son absent'], ...choices.map(s => [s.id, s.name])]), snd ? c.sound : '', v => up(k => { const s = getSound(v); if (s.kind === 'kit') for (const n of k.notes) n.n = Math.min(n.n, 9); else if (snd?.kind === 'kit') for (const n of k.notes) n.n = 60; k.sound = v; }))),
     snd && h('div', { className: 'ligne' }, h('button', { onclick: () => openLab(c.sound) }, 'Ouvrir dans le module Son')),
@@ -219,12 +230,12 @@ function clipPanel() {
   return h('div', { className: 'edit' }, noteGrid(c, t, snd, up), props);
 }
 function noteGrid(c, t, snd, up) {
-  const kit = snd?.kind === 'kit', kick = isKick(snd), rows = kit ? snd.slots.map((s, i) => [i, getSound(s)?.name || s]) : kick ? Array.from({ length: 25 }, (_, i) => [72 - i, (12 - i > 0 ? '+' : '') + (12 - i)]) : Array.from({ length: 73 }, (_, i) => [96 - i, noteName(96 - i)]);
+  const kit = snd?.kind === 'kit', kick = isKick(snd), tail = kick ? (snd.kind === 'kick' ? snd.p.tail : snd.root) : null, home = kick ? kickNote(snd) : 60 + S.project.key, rows = kit ? snd.slots.map((s, i) => [i, getSound(s)?.name || s]) : kick ? Array.from({ length: 25 }, (_, i) => [72 - i, tail == null ? (12 - i > 0 ? '+' : '') + (12 - i) : noteName(tail + 12 - i)]) : Array.from({ length: 73 }, (_, i) => [96 - i, noteName(96 - i)]);
   const RH = kit ? 22 : 16, LW = kit ? 128 : 46, box = h('div', { className: 'grille' }), cv = h('canvas', { tabIndex: 0, title: 'Clic : ajouter. Glisser : déplacer ou allonger par le bord droit. Clic droit : effacer.' }); box.append(cv);
   let W = 600, notes = c.notes, ghost = null; const HH = rows.length * RH, X = b => LW + b / c.loop * (W - LW), rowOf = n => rows.findIndex(r => r[0] === n), q = b => Math.floor(b / gridStep + 1e-6) * gridStep;
   const paint = () => {
     const g = fit(cv, W, HH);
-    rows.forEach(([n, label], r) => { const black = !kit && !kick && [1, 3, 6, 8, 10].includes(n % 12), zero = (kick && n === 60) || (!kit && !kick && n % 12 === S.project.key); g.fillStyle = zero ? '#4A5040' : black ? '#262B21' : '#30352A'; g.fillRect(0, r * RH, W, RH - 1); g.fillStyle = zero ? '#F0EBDB' : '#C5C6B3'; g.font = '12px Sofia'; g.fillText(label, 6, r * RH + RH / 2 + 4); });
+    rows.forEach(([n, label], r) => { const black = !kit && !kick && [1, 3, 6, 8, 10].includes(n % 12), zero = (kick && n === home) || (!kit && !kick && n % 12 === S.project.key); g.fillStyle = zero ? '#4A5040' : black ? '#262B21' : '#30352A'; g.fillRect(0, r * RH, W, RH - 1); g.fillStyle = zero ? '#F0EBDB' : '#C5C6B3'; g.font = '12px Sofia'; g.fillText(label, 6, r * RH + RH / 2 + 4); });
     for (let b = 0; b <= c.loop + 1e-6; b += gridStep) { const m = Math.abs(b / 4 - Math.round(b / 4)) < 1e-4, w = Math.abs(b - Math.round(b)) < 1e-4; g.fillStyle = m ? '#C5C6B3' : w ? 'rgba(197,198,179,.4)' : 'rgba(197,198,179,.13)'; g.fillRect(X(b), 0, 1, HH); }
     for (const n of notes) { const r = rowOf(n.n); if (r < 0) continue; g.globalAlpha = 0.45 + 0.55 * n.v; g.fillStyle = n === ghost ? '#fff' : t.color; g.fillRect(X(n.t) + 1, r * RH + 1, Math.max(4, X(n.t + n.d) - X(n.t) - 2), RH - 3); g.globalAlpha = 1; }
   };
@@ -239,8 +250,8 @@ function noteGrid(c, t, snd, up) {
     drag(e, ev => { const [x, m] = at(ev); if (size) k.d = Math.max(gridStep, Math.min(c.loop - k.t, q(x) + gridStep - k.t)); else { k.t = Math.max(0, Math.min(c.loop - gridStep, t0 + Math.round((x - b0) / gridStep) * gridStep)); k.n = m; if (m !== last) hear(last = m); } paint(); }, () => { ghost = null; save(); });
   });
   cv.addEventListener('wheel', e => { if (!e.altKey) return; const k = hit(at(e)); if (!k) return; e.preventDefault(); notes = notes.map(n => (n === k ? { ...n, v: Math.max(0.1, Math.min(1, n.v - Math.sign(e.deltaY) * 0.1)) } : n)); save(); }, { passive: false });
-  requestAnimationFrame(() => { W = Math.max(box.clientWidth, LW + c.loop / gridStep * 9); cv.style.width = W + 'px'; cv.style.height = HH + 'px'; paint();
-    const key = c.id + snd?.kind; if (gridTop?.key === key) box.scrollTop = gridTop.y; else { const m = notes.length ? notes.reduce((s, n) => s + rowOf(n.n), 0) / notes.length : rows.length / 2; box.scrollTop = m * RH - box.clientHeight / 2; } gridTop = { key, y: box.scrollTop }; box.onscroll = () => { gridTop = { key, y: box.scrollTop }; }; });
+  requestAnimationFrame(() => { if (!box.isConnected) return; W = Math.max(box.clientWidth, LW + c.loop / gridStep * 9); cv.style.width = W + 'px'; cv.style.height = HH + 'px'; paint();
+    const key = c.id + snd?.kind; if (gridTop?.key === key) box.scrollTop = gridTop.y; else { const m = notes.length ? notes.reduce((s, n) => s + rowOf(n.n), 0) / notes.length : kit ? 0 : rowOf(home); box.scrollTop = m * RH - box.clientHeight / 2; } gridTop = { key, y: box.scrollTop }; box.onscroll = () => { if (box.isConnected) gridTop = { key, y: box.scrollTop }; }; });
   return box;
 }
 
@@ -259,7 +270,7 @@ function renderBiblio() {
   const y = biblio.querySelector('.liste')?.scrollTop || 0, q = search.toLowerCase();
   const item = (s, own) => h('div', { className: 'item' }, h('button', { ...dragSrc(s.id), title: 'Clic : écouter. Glisser : poser sur une bande.', onclick: () => engine.preview(s, s.kind === 'synth' ? S.project.key + (s.cat === 'basse' ? 36 : 60) : s.kind === 'kit' ? 3 : 60, s.kind === 'synth' ? 0.7 : null) }, s.name),
     h('button', { title: 'Ouvrir dans le module Son', 'aria-label': `Modifier ${s.name}`, onclick: () => openLab(s.id) }, '✎'), own && h('button', { title: 'Supprimer', 'aria-label': `Supprimer ${s.name}`, onclick: async () => { const n = S.project.tracks.flatMap(t => t.clips).filter(c => c.sound === s.id).length; if (n && !await confirmBox(`Supprimer « ${s.name} » ?`, `${n} clip${n > 1 ? 's' : ''} qui l’utilise${n > 1 ? 'nt' : ''} sera${n > 1 ? 'ont' : ''} aussi retiré${n > 1 ? 's' : ''}.`.replace('seraont', 'seront'), 'Supprimer')) return; edit(p => { p.sounds = p.sounds.filter(k => k.id !== s.id); p.tracks.forEach(t => { t.clips = t.clips.filter(c => c.sound !== s.id); }); }); } }, '×'),
-    h('button', { title: 'Poser sur la bande sélectionnée, à la tête de lecture', 'aria-label': `Poser ${s.name}`, onclick: () => { place(s.id); changed('sel'); } }, '+'));
+    h('button', { title: 'Poser sur la bande sélectionnée, à la tête de lecture', 'aria-label': `Poser ${s.name}`, onclick: () => put(s.id) }, '+'));
   const group = (n, l, own) => { const k = l.filter(s => s.name.toLowerCase().includes(q)); return k.length ? [h('h3', {}, n), ...k.map(s => item(s, own))] : []; }, by = c => SYNTHS.filter(s => s.cat === c), own = S.project.sounds;
   const kids = [...group('Mes sons', own, true), ...group('Leads', by('lead')), ...group('Screeches', by('screech')), ...group('Basses', by('basse')), ...group('Nappes', by('nappe')), ...group('Batterie', [KIT, ...SAMPLES.filter(s => s.cat === 'batterie')]), ...group('Effets', [...by('effets'), ...SAMPLES.filter(s => s.cat === 'effets')])];
   if (!biblio.firstChild) biblio.append(h('h2', {}, 'Sons'), h('input', { type: 'search', placeholder: 'Chercher un son', 'aria-label': 'Chercher un son', oninput: e => { search = e.target.value; renderBiblio(); } }), h('button', { onclick: async () => importFiles(await window.damnit.open({ filters: AUDIO_FILTER, multi: true })) }, 'Importer un son'), h('div', { className: 'liste' }));

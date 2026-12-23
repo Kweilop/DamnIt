@@ -10,7 +10,9 @@ Studio Windows pour créer des tracks rawstyle, hardcore et uptempo entières.
 - Gestion du son : volume, égaliseur, distorsion, filtre, modulation calée au tempo, écho, réverbération, pompage au kick.
 - Enregistrement au micro, en entrée ligne ou au synthé (clavier d'ordinateur ou MIDI).
 - « Assembler » mélange plusieurs bandes en un seul son.
-- « Nouvelle track » compose une track entière et modifiable. Export en WAV ou MP3.
+- Repères pour nommer les parties (intro, break, drop). Export en WAV ou MP3.
+
+DamnIt ne compose rien à ta place : les bandes et les motifs sont vides au départ.
 
 **Son**
 - Créer un son numérique : synthé (deux oscillateurs, FM, bruit, filtre, distorsions, modulation) et générateur de kicks.
@@ -23,7 +25,7 @@ F1 dans l'application affiche les raccourcis.
 ```
 npm install
 npm start                 # lancer l'application
-npm test                  # moteur audio, générateur, fichiers
+npm test                  # moteur audio, fichiers
 npm run test:interface    # parcours complet de l'interface
 npm run dist              # fabriquer l'installateur dans dist/
 ```
@@ -34,7 +36,6 @@ npm run dist              # fabriquer l'installateur dans dist/
 |---|---|
 | `src/js/dsp.js` | Calcul des kicks et effets de l'éditeur |
 | `src/js/engine.js` | Table de mixage, synthé, séquenceur, enregistrement, export |
-| `src/js/generator.js` | Composition d'une track entière |
 | `src/js/presets.js` | Sons d'usine |
 | `src/js/bande.js`, `src/js/son.js` | Les deux modules |
 | `src/js/state.js` | Projet, annulation, fichier `.damnit` |

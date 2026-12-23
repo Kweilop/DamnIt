@@ -3,9 +3,8 @@ import { S, edit, undo, redo, replaceProject, newProject, packProject, unpackPro
 import { engine, loadAssets, onTransport, renderProject, recorder } from './engine.js';
 import { h, select, toast, dialog, confirmBox } from './ui.js';
 import { STYLES, NOTE_NAMES } from './presets.js';
-import { generateTrack } from './generator.js';
 import { encodeWav, SR } from './dsp.js';
-import { initBande, renderAll, fitZoom, frame } from './bande.js';
+import { initBande, renderAll, fitZoom, frame, openClip } from './bande.js';
 import { initSon, renderSon, openInLab, frameSon, keyEvent, keyboardActive, keyboardSound, allOff, played, initMidi, micError, toggleEd, undoEd, stopEd } from './son.js';
 import { newClip, removeClips, duplicate, splitAtHead, copy, paste, selTrack } from './actions.js';
 
@@ -29,7 +28,7 @@ function renderTop() {
   $('#top').replaceChildren(h('h1', {}, 'DamnIt', h('small', {}, 'bêta')), h('nav', { className: 'seg modules', 'aria-label': 'Modules' }, [['bande', 'Bande-son'], ['son', 'Son']].map(([m, n]) => h('button', { 'aria-pressed': String(S.module === m), onclick: () => show(m) }, n))),
     h('div', { className: 'transport' }, b('start', 'Revenir au début (Début)', () => engine.seek(0)), playB, recB, b('loop', 'Boucle : glisse sur la règle pour la choisir (B)', () => edit(q => { q.loop.on = !q.loop.on; }), p.loop.on), b('metro', 'Métronome', () => { engine.metro = !engine.metro; renderTop(); }, engine.metro)),
     h('div', { id: 'pos' }, posB, posS), h('label', {}, 'BPM', bpm), h('label', {}, 'Tonalité', select('Tonalité', NOTE_NAMES.map((n, i) => [i, n + ' min']), p.key, v => edit(q => { q.key = +v; }))),
-    h('span', { className: 'pousse' }), h('button', { className: 'fort', onclick: compose }, 'Nouvelle track'), h('button', { onclick: openProject, title: 'Ctrl+O' }, 'Ouvrir'), h('button', { onclick: () => save(), title: 'Ctrl+S. Ctrl+Maj+S pour enregistrer sous un autre nom.' }, 'Enregistrer'), h('button', { onclick: exportBox, title: 'Ctrl+E' }, 'Exporter'), h('button', { onclick: help, title: 'Aide et raccourcis (F1)', 'aria-label': 'Aide' }, '?'));
+    h('span', { className: 'pousse' }), h('button', { className: 'fort', onclick: newTrack }, 'Nouvelle track'), h('button', { onclick: openProject, title: 'Ctrl+O' }, 'Ouvrir'), h('button', { onclick: () => save(), title: 'Ctrl+S. Ctrl+Maj+S pour enregistrer sous un autre nom.' }, 'Enregistrer'), h('button', { onclick: exportBox, title: 'Ctrl+E' }, 'Exporter'), h('button', { onclick: help, title: 'Aide et raccourcis (F1)', 'aria-label': 'Aide' }, '?'));
   title(); paintPos();
 }
 const title = () => { io.title(`${S.dirty ? '● ' : ''}${S.project.name} – DamnIt`); io.dirty(S.dirty); };
@@ -67,14 +66,14 @@ function stopRecord() {
 onTransport(() => { if (recState?.syn.length) recState.sound = keyboardSound(); renderTop(); });
 
 // ---------- Nouvelle track ----------
-let last = { style: 'raw', key: 5, size: 'complete', seed: 1 };
 const keepWork = async () => !S.dirty || !projectEnd() || confirmBox('Remplacer le projet ouvert ?', 'Il a des changements non enregistrés, ils seront perdus.', 'Remplacer');
-function compose() {
-  const o = { ...last }, sty = h('div', { className: 'styles' }), draw = () => sty.replaceChildren(...Object.entries(STYLES).map(([id, s]) => h('button', { 'aria-pressed': String(o.style === id), onclick: () => { o.style = id; bpm.value = s.bpm; draw(); } }, s.name, h('small', {}, `${s.min} à ${s.max} BPM`))));
-  const bpm = h('input', { type: 'number', min: 100, max: 300, value: STYLES[o.style].bpm }), seed = h('input', { type: 'number', min: 1, max: 9999, value: 1 + Math.floor(Math.random() * 999) }); draw();
-  const d = dialog(h('h2', {}, 'Nouvelle track'), h('p', {}, 'DamnIt pose une track entière sur tes 8 bandes : intro, break, montée, drops, sortie. Tout reste modifiable.'), sty,
-    h('div', { className: 'champs' }, h('label', {}, 'Tonalité', select('Tonalité', NOTE_NAMES.map((n, i) => [i, n + ' mineur']), o.key, v => { o.key = +v; })), h('label', {}, 'Tempo', bpm), h('label', {}, 'Durée', select('Durée', [['complete', 'Entière, environ 4 minutes'], ['courte', 'Courte, environ 1 min 30']], o.size, v => { o.size = v; })), h('label', { title: 'Un autre numéro donne une autre mélodie et d’autres kicks' }, 'Variante', seed)),
-    h('div', { className: 'fin' }, h('button', { onclick: () => d.close() }, 'Annuler'), h('button', { onclick: async () => { if (await keepWork()) { d.close(); load(newProject()); } } }, 'Partir de zéro'), h('button', { className: 'fort', onclick: async () => { if (!await keepWork()) return; o.seed = +seed.value || 1; last = o; d.close(); const p = generateTrack({ ...o, bpm: Math.max(100, Math.min(300, +bpm.value || STYLES[o.style].bpm)) }); load(p); S.dirty = true; title(); toast(`« ${p.name} » est prête. Appuie sur Espace pour l’écouter.`); } }, 'Composer la track')));
+/** Un projet vide : on ne choisit que le style, le tempo et la tonalité. */
+function newTrack() {
+  let style = S.project.style, key = S.project.key; const sty = h('div', { className: 'styles' }), bpm = h('input', { type: 'number', min: 60, max: 300, value: STYLES[style].bpm });
+  const draw = () => sty.replaceChildren(...Object.entries(STYLES).map(([id, s]) => h('button', { 'aria-pressed': String(style === id), onclick: () => { style = id; bpm.value = s.bpm; draw(); } }, s.name, h('small', {}, `${s.min} à ${s.max} BPM`)))); draw();
+  const d = dialog(h('h2', {}, 'Nouvelle track'), h('p', {}, '8 bandes vides, à toi de jouer. Le style règle seulement le tempo de départ et les kicks affichés.'), sty,
+    h('div', { className: 'champs' }, h('label', {}, 'Tonalité', select('Tonalité', NOTE_NAMES.map((n, i) => [i, n + ' mineur']), key, v => { key = +v; })), h('label', {}, 'Tempo', bpm)),
+    h('div', { className: 'fin' }, h('button', { onclick: () => d.close() }, 'Annuler'), h('button', { className: 'fort', onclick: async () => { if (!await keepWork()) return; d.close(); load({ ...newProject(), style, key, bpm: Math.max(60, Math.min(300, +bpm.value || STYLES[style].bpm)) }); } }, 'Commencer')));
 }
 function load(p, path) { if (recState) stopRecord(); if (engine.playing) engine.stop(); engine.pos = 0; if (S.module !== 'bande') show('bande'); replaceProject(p, path); }
 
@@ -108,7 +107,7 @@ async function mp3(ch, prog, stopped) {
 }
 
 function help() {
-  const k = [['Espace', 'Lire, arrêter'], ['R', 'Enregistrer sur les bandes armées (●)'], ['B', 'Boucle'], ['Ctrl+clic', 'Sélectionner plusieurs bandes ou clips'], ['Alt+glisser', 'Copier un clip en le déplaçant'], ['C', 'Couper le clip à la tête de lecture'], ['Ctrl+D, Suppr', 'Dupliquer, effacer'], ['Ctrl+C, Ctrl+V', 'Copier, coller'], ['Ctrl+Z, Ctrl+Y', 'Annuler, rétablir'], ['Ctrl+molette', 'Zoomer la track'], ['Q S D F G H J K', 'Jouer le synthé (module Son, ou bande armée en « Synthé »)'], ['W, X', 'Changer d’octave'], ['Double-clic', 'Sur une bande vide : nouveau motif. Sur un clip : ses notes. Sur un curseur : valeur d’origine']];
+  const k = [['Espace', 'Lire, arrêter'], ['R', 'Enregistrer sur les bandes armées (●)'], ['B', 'Boucle'], ['Ctrl+clic', 'Sélectionner plusieurs bandes ou clips'], ['Alt+glisser', 'Copier un clip en le déplaçant'], ['C', 'Couper le clip à la tête de lecture'], ['Ctrl+D, Suppr', 'Dupliquer, effacer'], ['Ctrl+C, Ctrl+V', 'Copier, coller'], ['Ctrl+Z, Ctrl+Y', 'Annuler, rétablir'], ['Ctrl+molette', 'Zoomer la track'], ['Q S D F G H J K', 'Jouer le synthé (module Son, ou bande armée en « Synthé »)'], ['W, X', 'Changer d’octave'], ['Double-clic', 'Sur la règle : nommer une partie. Sur une bande : nouveau motif vide. Sur un clip : ses notes. Sur un curseur : valeur d’origine']];
   const d = dialog(h('h2', {}, 'Aide'), h('dl', {}, k.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])), h('div', { className: 'fin' }, h('button', { className: 'fort', onclick: () => d.close() }, 'Fermer')));
 }
 
@@ -136,10 +135,10 @@ onChange((w, tag) => { if (engine.mixer) engine.mixer.update(S.project); if (w =
 io.onSaveAndQuit(async () => { if (await save()) io.quit(); });
 (async () => {
   try { await loadAssets(); } catch (e) { toast('Les sons fournis n’ont pas pu être chargés : ' + e.message, 9000); }
-  await document.fonts.ready; initBande(id => { show('son'); openInLab(id); }); initSon(() => show('bande')); renderTop(); renderAll(); loop(); initMidi();
+  await document.fonts.ready; initBande(id => { show('son'); openInLab(id); }); initSon(() => { openClip(); show('bande'); }); renderTop(); renderAll(); loop(); initMidi();
   const old = await io.readAutosave();
   if (old && await confirmBox('Reprendre là où tu en étais ?', 'DamnIt s’est fermé avec un projet non enregistré. Il a été gardé.', 'Reprendre', 'Ignorer')) { try { load(unpackProject(new Uint8Array(old))); S.dirty = true; title(); } catch (e) { toast(e.message); } }
-  else { if (old) io.clearAutosave(); compose(); }
+  else { if (old) io.clearAutosave(); }
   document.documentElement.dataset.pret = '1';
 })();
-window.__damnit = { S, engine, renderProject, recorder, fitZoom, generateTrack, load, SR };
+window.__damnit = { S, engine, renderProject, recorder, fitZoom, load, SR };

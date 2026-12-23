@@ -1,26 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTrack } from '../src/js/generator.js';
-import { FACTORY, STYLES } from '../src/js/presets.js';
+import { clipFor, newClip, splitClip } from '../src/js/actions.js';
+import { FACTORY } from '../src/js/presets.js';
 import { packProject, unpackProject, addSample, samples, projectEnd, S, edit, undo, redo, newProject } from '../src/js/state.js';
 
-test('les tracks générées sont entières et valides, dans chaque style et tonalité', () => {
-  for (const style of Object.keys(STYLES)) for (const size of ['courte', 'complete']) for (let key = 0; key < 12; key++) for (let seed = 1; seed < 6; seed++) {
-    const p = generateTrack({ style, key, size, seed }), sec = projectEnd(p) * 60 / p.bpm;
-    assert.equal(p.tracks.length, 8);
-    assert.ok(size === 'courte' ? sec > 60 : sec > 210 && sec < 330, `${style} ${sec}`);
-    for (const c of p.tracks.flatMap(t => t.clips)) {
-      const s = FACTORY.get(c.sound); assert.ok(s, c.sound); assert.ok(c.len > 0 && c.notes.length > 0);
-      for (const n of c.notes) { assert.ok(n.t >= 0 && n.t < c.loop && n.d > 0 && Number.isInteger(n.n), `${c.sound} ${JSON.stringify(n)}`); if (s.kind === 'kick') assert.ok(Math.abs(n.n - 60) <= 10, 'kick ' + n.n); if (s.kind === 'kit') assert.ok(n.n < s.slots.length); }
-    }
-  }
+test('un projet neuf a 8 bandes vides', () => {
+  const p = newProject(); assert.equal(p.tracks.length, 8); assert.ok(p.tracks.every(t => t.clips.length === 0)); assert.equal(projectEnd(p), 0);
 });
-test('même numéro, même track', () => {
-  const f = o => JSON.stringify(generateTrack(o).tracks.map(t => t.clips.map(c => [c.sound, c.start, c.notes])));
-  assert.equal(f({ seed: 4 }), f({ seed: 4 })); assert.notEqual(f({ seed: 4 }), f({ seed: 5 }));
+test('poser un son à jouer donne un motif vide, un enregistrement garde sa durée', () => {
+  S.project = newProject();
+  for (const id of ['kick:rempart', 'kit:909', 'syn:screech']) { const c = clipFor(FACTORY.get(id), 8); assert.deepEqual([c.notes, c.start], [[], 8], id); }
+  const sampleId = addSample('prise', [new Float32Array(44100)]); const c = clipFor({ id: 'u', kind: 'sample', sampleId }, 0, 120); assert.equal(c.len, 2);
+});
+test('couper un motif garde les notes à leur place', () => {
+  const t = { clips: [] }, c = newClip({ sound: 'kick:rempart', start: 0, len: 8, loop: 4, notes: [{ t: 0, d: 1, n: 60, v: 1 }, { t: 2.5, d: 0.5, n: 60, v: 1 }] });
+  const heard = l => l.flatMap(k => Array.from({ length: 4 }, (_, i) => k.notes.map(n => k.start + i * k.loop + n.t)).flat().filter(b => b < k.start + k.len)).sort((a, b) => a - b), before = heard([c]);
+  const r = splitClip(c, t, 3); assert.deepEqual(heard([c, r]), before);
 });
 test('un projet enregistré se relit à l’identique, audio compris', () => {
-  const p = generateTrack({ seed: 2 }), id = addSample('prise é', [Float32Array.of(0.1, -0.2, 0.3), Float32Array.of(1, 2, 3)]);
+  const p = newProject(), id = addSample('prise é', [Float32Array.of(0.1, -0.2, 0.3), Float32Array.of(1, 2, 3)]);
+  p.tracks[0].clips.push(clipFor(FACTORY.get('kick:rempart'), 0)); p.markers.push({ beat: 0, name: 'Intro' });
   p.sounds.push({ id: 'u1', name: 'prise é', kind: 'sample', sampleId: id });
   const b = packProject(p); samples.delete(id);
   assert.deepEqual(unpackProject(b), p); assert.deepEqual([...samples.get(id).ch[0]], [...Float32Array.of(0.1, -0.2, 0.3)]);

@@ -9,19 +9,21 @@ export const selTrack = () => [...S.selTracks][0] ?? 0;
 export const isKick = s => s && (s.kind === 'kick' || s.cat === 'kick');
 export const newClip = o => ({ id: uid('c'), type: 'notes', gain: 1, fadeIn: 0, fadeOut: 0, sweep: null, ...o });
 
+/** Transposition qui accorde un kick à la tonalité du projet. */
+export function kickNote(snd) {
+  const tail = snd.kind === 'kick' ? snd.p.tail : snd.root; if (tail == null) return 60;
+  const d = (((S.project.key - tail) % 12) + 12) % 12; return 60 + (d > 6 ? d - 12 : d);
+}
+/** Clip pour un son. Un son à jouer donne un motif vide : c'est à la personne d'y écrire ses notes. */
 export function clipFor(snd, beat, bpm = S.project.bpm) {
-  const key = S.project.key;
-  if (isKick(snd)) { // accordé à la tonalité du projet
-    const tail = snd.kind === 'kick' ? snd.p.tail : snd.root; let d = tail == null ? 0 : (((key - tail) % 12) + 12) % 12; if (d > 6) d -= 12;
-    return newClip({ sound: snd.id, start: beat, len: 16, loop: 4, notes: [0, 1, 2, 3].map(t => ({ t, d: 1, n: 60 + d, v: 1 })) });
-  }
-  if (snd.kind === 'kit') return newClip({ sound: snd.id, start: beat, len: 16, loop: 4, notes: [0, 1, 2, 3].flatMap(b => [{ t: b + 0.5, d: 0.5, n: 1, v: 0.9 }, ...(b % 2 ? [{ t: b, d: 0.5, n: 3, v: 0.9 }] : [])]) });
-  if (snd.kind === 'synth') { const n = key + { basse: 36, nappe: 48, effets: 60 }[snd.cat] || key + 60; return newClip({ sound: snd.id, start: beat, len: 16, loop: 16, notes: [0, 4, 8, 12].map(t => ({ t, d: 3.5, n, v: 0.9 })) }); }
+  if (isKick(snd) || snd.kind === 'kit') return newClip({ sound: snd.id, start: beat, len: 4, loop: 4, notes: [] });
+  if (snd.kind === 'synth') return newClip({ sound: snd.id, start: beat, len: 16, loop: 16, notes: [] });
   return newClip({ type: 'audio', sound: snd.id, start: beat, len: Math.max(0.125, seconds(snd) * bpm / 60), offset: 0 });
 }
 export function place(id, ti = selTrack(), beat = Math.round(engine.beat())) {
   const snd = getSound(id); if (!snd) return;
-  const c = clipFor(snd, beat); edit(p => p.tracks[ti].clips.push(c)); S.selClips = new Set([c.id]); S.selTracks = new Set([ti]);
+  const c = clipFor(snd, beat); if (c.type === 'notes') c.start = Math.floor(beat / 4) * 4; // un motif commence sur une mesure
+  edit(p => p.tracks[ti].clips.push(c)); S.selClips = new Set([c.id]); S.selTracks = new Set([ti]);
   return c;
 }
 /** Retourne l'id d'un nouveau son du projet. */

@@ -23,7 +23,7 @@ export function newProject() {
 export const S = {
   project: newProject(), path: null, dirty: false,
   selTracks: new Set([0]), selClips: new Set(), armed: new Set(),
-  module: 'bande', kick: 'kick:rempart',
+  module: 'bande', kick: 'smp:rawstyle_1_classic',
 };
 
 export const getSound = id => FACTORY.get(id) || S.project.sounds.find(s => s.id === id);

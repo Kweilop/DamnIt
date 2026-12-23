@@ -4,7 +4,7 @@ import { engine, recorder, kickBuffer, playSound, waveList, toBuffer } from './e
 import { h, slider, select, toast, fit, drawWave, drag } from './ui.js';
 import { KICKS, SYNTHS, SYNTH_DEFAULT, LFO_TARGETS, noteName, FACTORY } from './presets.js';
 import { KICK_PARAMS, KICK_DEFAULT, EDIT_FX, SR, rng } from './dsp.js';
-import { addSound, importFiles, AUDIO_FILTER, place, selTrack, clipFor } from './actions.js';
+import { addSound, importFiles, AUDIO_FILTER, place, selTrack, kickNote } from './actions.js';
 
 const root = document.getElementById('son'), P = '%01';
 const lab = { mode: 'synth', base: 'syn:screech', name: '', p: null, own: null };
@@ -45,7 +45,7 @@ function renderCrea() {
     scopeCv, h('div', { className: 'groupes' }, groups), h('div', { className: 'ligne' }, name, lab.own && h('button', { onclick: () => save(true) }, 'Mettre à jour'), h('button', { className: lab.own ? '' : 'fort', onclick: () => save(false) }, lab.own ? 'Garder une copie' : 'Garder ce son'), h('button', { title: `Garde le son et le pose sur « ${S.project.tracks[selTrack()].name} »`, onclick: () => { place(save(!!lab.own)); goBande(); } }, 'Poser sur la bande'), h('button', { title: 'Calcule le son et l’ouvre à droite pour le transformer', onclick: toEditor }, 'Transformer')), keys());
   crea.querySelector('.groupes').scrollTop = sc; requestAnimationFrame(drawKick);
 }
-function hear() { return lab.mode === 'kick' ? engine.preview(labSound(), clipFor(labSound(), 0).notes[0].n) : engine.preview(labSound(), S.project.key + (lab.cat === 'basse' ? 36 : lab.cat === 'nappe' ? 48 : 60), 0.7); }
+function hear() { return lab.mode === 'kick' ? engine.preview(labSound(), kickNote(labSound())) : engine.preview(labSound(), S.project.key + (lab.cat === 'basse' ? 36 : lab.cat === 'nappe' ? 48 : 60), 0.7); }
 function mutate() {
   const r = rng(Date.now()), v = (o, k, a, b, amt = 0.22, int) => { let x = o[k] + (r() * 2 - 1) * (b - a) * amt; x = Math.max(a, Math.min(b, x)); o[k] = int ? Math.round(x) : x; }, lg = (o, k, a, b) => { o[k] = Math.max(a, Math.min(b, o[k] * 2 ** ((r() * 2 - 1) * 1.1))); }, p = lab.p;
   if (lab.mode === 'kick') { lg(p, 'punch', 120, 1400); lg(p, 'pdecay', 0.008, 0.09); lg(p, 'tone', 120, 4000); lg(p, 'screamf', 300, 4000); lg(p, 'drive', 3, 30); for (const k of ['click', 'gap', 'scream', 'crunch', 'sub']) v(p, k, 0, 1); v(p, 'res', 0, 24); v(p, 'stages', 2, 5, 0.3, true); p.mode = ['tanh', 'hard', 'fold', 'tube'][Math.floor(r() * 4)]; }
