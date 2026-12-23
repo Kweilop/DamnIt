@@ -40,11 +40,11 @@ npm run dist              # fabriquer l'installateur dans dist/
 | `src/js/bande.js`, `src/js/son.js` | Les deux modules |
 | `src/js/state.js` | Projet, annulation, fichier `.damnit` |
 
-Pour remplacer les kicks échantillonnés : `node tools/build-kicks.mjs <dossier>`.
+Pour remplacer les kicks échantillonnés : `node tools/build-kicks.mjs <dossier>`. Pour les synthés originaux : `node tools/build-synths.mjs <dossier>`.
 
 ## Origine des sons
 
 - Boîtes à rythmes : MckSamplePacks (CC0).
 - Formes d'onde : Adventure Kid Waveforms, AKWF (CC0).
-- Kicks et synthés : calculés pour ce projet, sans sample extérieur.
+- Kicks et synthés originaux, kicks et synthés réglables : calculés pour ce projet, sans sample extérieur.
 - Polices Sofia Sans (OFL). Encodage MP3 : lamejs (LGPL-3.0).

@@ -3,7 +3,7 @@ import { S, edit, changed, getSound, samples, findClip, clipEnd, projectEnd, onC
 import { engine, recorder, kickBuffer } from './engine.js';
 import { h, slider, select, toast, fit, drawWave, drag, confirmBox, dialog } from './ui.js';
 import { SAMPLES, SYNTHS, KIT, STYLES, FACTORY, noteName } from './presets.js';
-import { place, clipFor, kickNote, importFiles, AUDIO_FILTER, isKick, removeClips, duplicate, splitAtHead, mergeTracks, selTrack, newClip } from './actions.js';
+import { place, clipFor, kickNote, homeNote, importFiles, AUDIO_FILTER, isKick, removeClips, duplicate, splitAtHead, mergeTracks, selTrack, newClip } from './actions.js';
 import { SR } from './dsp.js';
 
 const root = document.getElementById('bande'), HEAD = 226;
@@ -142,7 +142,7 @@ function markerBox(beat) {
 }
 function newPattern(i, beat) {
   const last = S.project.tracks[i].clips.findLast(c => c.type === 'notes')?.sound, s = getSound(last) || getSound(i === 0 ? S.kick : i === 1 ? 'kit:909' : 'syn:supersaw'), start = Math.floor(beat / 4) * 4;
-  const c = s.kind === 'sample' && !isKick(s) ? newClip({ sound: s.id, start, len: 4, loop: 4, notes: [] }) : clipFor(s, start);
+  const c = s.kind === 'sample' && !isKick(s) && !s.melodic ? newClip({ sound: s.id, start, len: 4, loop: 4, notes: [] }) : clipFor(s, start);
   edit(p => p.tracks[i].clips.push(c)); S.selClips = new Set([c.id]); tab = 'clip'; changed('sel');
 }
 function zoom(f, cx = 300) { const at = (tl.scrollLeft + cx) / ppb; ppb = Math.max(1.2, Math.min(120, ppb * f)); renderTimeline(); tl.scrollLeft = at * ppb - cx; }
@@ -217,9 +217,9 @@ let gridStep = 0.25, gridTop = null;
 function clipPanel() {
   const [c, t] = findClip([...S.selClips][0]); if (!c) return h('div', { className: 'mix' }, h('p', {}, 'Sélectionne un clip dans une bande pour modifier ses notes, son volume, ses fondus et son filtre.'));
   const snd = getSound(c.sound), up = (fn, tag) => edit(() => { const [k] = findClip(c.id); fn(k); }, tag && 's:' + tag + c.id), P = '%01';
-  const choices = [...(isKick(snd) ? [...FACTORY.values()].filter(isKick).sort((a, b) => !!b.notes - !!a.notes) : c.type === 'notes' ? [KIT, ...SYNTHS, ...SAMPLES.filter(s => !isKick(s))] : []), ...S.project.sounds.filter(s => (c.type === 'audio' ? s.kind === 'sample' : true) && isKick(s) === isKick(snd))];
+  const choices = [...(isKick(snd) ? [...FACTORY.values()].filter(isKick).sort((a, b) => !!b.notes - !!a.notes) : c.type === 'notes' ? [...originals(), KIT, ...SYNTHS, ...SAMPLES.filter(s => !isKick(s))] : []), ...S.project.sounds.filter(s => (c.type === 'audio' ? s.kind === 'sample' : true) && isKick(s) === isKick(snd))];
   const props = h('div', { className: 'props' },
-    h('label', {}, 'Son', select('Son du clip', (snd ? [[c.sound, snd.name], ...choices.filter(s => s.id !== c.sound).map(s => [s.id, s.name])] : [['', 'Son absent'], ...choices.map(s => [s.id, s.name])]), snd ? c.sound : '', v => up(k => { const s = getSound(v); if (s.kind === 'kit') for (const n of k.notes) n.n = Math.min(n.n, 9); else if (snd?.kind === 'kit') for (const n of k.notes) n.n = 60; k.sound = v; }))),
+    h('label', {}, 'Son', select('Son du clip', (snd ? [[c.sound, snd.name], ...choices.filter(s => s.id !== c.sound).map(s => [s.id, s.name])] : [['', 'Son absent'], ...choices.map(s => [s.id, s.name])]), snd ? c.sound : '', v => up(k => { const s = getSound(v); if (s.kind === 'kit') for (const n of k.notes) n.n = Math.min(n.n, 9); else if (snd?.kind === 'kit') for (const n of k.notes) n.n = homeNote(s); else if (snd && k.type === 'notes' && !isKick(s)) { const d = Math.round((homeNote(s) - homeNote(snd)) / 12) * 12; for (const n of k.notes) n.n += d; } k.sound = v; }))),
     snd && h('div', { className: 'ligne' }, h('button', { onclick: () => openLab(c.sound) }, 'Ouvrir dans le module Son')),
     c.type === 'notes' && h('div', { className: 'ligne', style: { 'flex-wrap': 'nowrap' } }, h('label', {}, 'Motif', select('Longueur du motif', [[1, '1 temps'], [2, '2 temps'], [4, '1 mesure'], [8, '2 mesures'], [16, '4 mesures'], [32, '8 mesures'], ...([1, 2, 4, 8, 16, 32].includes(c.loop) ? [] : [[c.loop, c.loop + ' temps']])], c.loop, v => up(k => { const L = +v, o = k.loop; if (L > o) { const base = k.notes.filter(n => n.t < o); k.notes = []; for (let l = 0; l * o < L; l++) for (const n of base) if (n.t + l * o < L) k.notes.push({ ...n, t: n.t + l * o }); } else k.notes = k.notes.filter(n => n.t < L); k.loop = L; }))),
       h('label', {}, 'Pas', select('Pas de la grille', [[1, '1 temps'], [0.5, '1/2'], [0.25, '1/4'], [1 / 3, '1/3'], [0.125, '1/8']], gridStep, v => { gridStep = +v; renderBottom(); }))),
@@ -230,7 +230,7 @@ function clipPanel() {
   return h('div', { className: 'edit' }, noteGrid(c, t, snd, up), props);
 }
 function noteGrid(c, t, snd, up) {
-  const kit = snd?.kind === 'kit', kick = isKick(snd), tail = kick ? (snd.kind === 'kick' ? snd.p.tail : snd.root) : null, home = kick ? kickNote(snd) : 60 + S.project.key, rows = kit ? snd.slots.map((s, i) => [i, getSound(s)?.name || s]) : kick ? Array.from({ length: 25 }, (_, i) => [72 - i, tail == null ? (12 - i > 0 ? '+' : '') + (12 - i) : noteName(tail + 12 - i)]) : Array.from({ length: 73 }, (_, i) => [96 - i, noteName(96 - i)]);
+  const kit = snd?.kind === 'kit', kick = isKick(snd), tail = kick ? (snd.kind === 'kick' ? snd.p.tail : snd.root) : null, home = snd ? homeNote(snd) : 60, rows = kit ? snd.slots.map((s, i) => [i, getSound(s)?.name || s]) : kick ? Array.from({ length: 25 }, (_, i) => [72 - i, tail == null ? (12 - i > 0 ? '+' : '') + (12 - i) : noteName(tail + 12 - i)]) : Array.from({ length: 73 }, (_, i) => [96 - i, noteName(96 - i)]);
   const RH = kit ? 22 : 16, LW = kit ? 128 : 46, box = h('div', { className: 'grille' }), cv = h('canvas', { tabIndex: 0, title: 'Clic : ajouter. Glisser : déplacer ou allonger par le bord droit. Clic droit : effacer.' }); box.append(cv);
   let W = 600, notes = c.notes, ghost = null; const HH = rows.length * RH, X = b => LW + b / c.loop * (W - LW), rowOf = n => rows.findIndex(r => r[0] === n), q = b => Math.floor(b / gridStep + 1e-6) * gridStep;
   const paint = () => {
@@ -266,13 +266,14 @@ function renderBottom() {
 }
 
 // ---------- Bibliothèque ----------
+const originals = () => [...FACTORY.values()].filter(s => s.melodic);
 function renderBiblio() {
   const y = biblio.querySelector('.liste')?.scrollTop || 0, q = search.toLowerCase();
-  const item = (s, own) => h('div', { className: 'item' }, h('button', { ...dragSrc(s.id), title: 'Clic : écouter. Glisser : poser sur une bande.', onclick: () => engine.preview(s, s.kind === 'synth' ? S.project.key + (s.cat === 'basse' ? 36 : 60) : s.kind === 'kit' ? 3 : 60, s.kind === 'synth' ? 0.7 : null) }, s.name),
+  const item = (s, own) => h('div', { className: 'item' }, h('button', { ...dragSrc(s.id), title: 'Clic : écouter. Glisser : poser sur une bande.', onclick: () => engine.preview(s, homeNote(s), s.kind === 'synth' ? 0.7 : null) }, s.name),
     h('button', { title: 'Ouvrir dans le module Son', 'aria-label': `Modifier ${s.name}`, onclick: () => openLab(s.id) }, '✎'), own && h('button', { title: 'Supprimer', 'aria-label': `Supprimer ${s.name}`, onclick: async () => { const n = S.project.tracks.flatMap(t => t.clips).filter(c => c.sound === s.id).length; if (n && !await confirmBox(`Supprimer « ${s.name} » ?`, `${n} clip${n > 1 ? 's' : ''} qui l’utilise${n > 1 ? 'nt' : ''} sera${n > 1 ? 'ont' : ''} aussi retiré${n > 1 ? 's' : ''}.`.replace('seraont', 'seront'), 'Supprimer')) return; edit(p => { p.sounds = p.sounds.filter(k => k.id !== s.id); p.tracks.forEach(t => { t.clips = t.clips.filter(c => c.sound !== s.id); }); }); } }, '×'),
     h('button', { title: 'Poser sur la bande sélectionnée, à la tête de lecture', 'aria-label': `Poser ${s.name}`, onclick: () => put(s.id) }, '+'));
   const group = (n, l, own) => { const k = l.filter(s => s.name.toLowerCase().includes(q)); return k.length ? [h('h3', {}, n), ...k.map(s => item(s, own))] : []; }, by = c => SYNTHS.filter(s => s.cat === c), own = S.project.sounds;
-  const kids = [...group('Mes sons', own, true), ...group('Leads', by('lead')), ...group('Screeches', by('screech')), ...group('Basses', by('basse')), ...group('Nappes', by('nappe')), ...group('Batterie', [KIT, ...SAMPLES.filter(s => s.cat === 'batterie')]), ...group('Effets', [...by('effets'), ...SAMPLES.filter(s => s.cat === 'effets')])];
+  const kids = [...group('Mes sons', own, true), ...group('Synthés originaux', originals()), ...group('Leads', by('lead')), ...group('Screeches', by('screech')), ...group('Basses', by('basse')), ...group('Nappes', by('nappe')), ...group('Batterie', [KIT, ...SAMPLES.filter(s => s.cat === 'batterie')]), ...group('Effets', [...by('effets'), ...SAMPLES.filter(s => s.cat === 'effets')])];
   if (!biblio.firstChild) biblio.append(h('h2', {}, 'Sons'), h('input', { type: 'search', placeholder: 'Chercher un son', 'aria-label': 'Chercher un son', oninput: e => { search = e.target.value; renderBiblio(); } }), h('button', { onclick: async () => importFiles(await window.damnit.open({ filters: AUDIO_FILTER, multi: true })) }, 'Importer un son'), h('div', { className: 'liste' }));
   const l = biblio.querySelector('.liste'); l.replaceChildren(...(kids.length ? kids : [h('p', { style: { padding: '10px' } }, 'Aucun son ne porte ce nom.')])); l.scrollTop = y;
 }

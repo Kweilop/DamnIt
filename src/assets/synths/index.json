@@ -1,0 +1,194 @@
+[
+ {
+  "id": "screech_1_raw",
+  "name": "Screech Raw",
+  "cat": "screech",
+  "notes": [
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71
+  ],
+  "gain": 0.36
+ },
+ {
+  "id": "screech_2_yoi",
+  "name": "Screech Yoi",
+  "cat": "screech",
+  "notes": [
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71
+  ],
+  "gain": 0.42
+ },
+ {
+  "id": "screech_3_alarme",
+  "name": "Screech Alarme",
+  "cat": "screech",
+  "notes": [
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71
+  ],
+  "gain": 0.69
+ },
+ {
+  "id": "screech_4_terror",
+  "name": "Screech Terror",
+  "cat": "screech",
+  "notes": [
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71
+  ],
+  "gain": 0.21
+ },
+ {
+  "id": "lead_1_euphorique",
+  "name": "Lead Euphorique",
+  "cat": "lead",
+  "notes": [
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "lead_2_hoover",
+  "name": "Lead Hoover",
+  "cat": "lead",
+  "notes": [
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "lead_3_stab_gabber",
+  "name": "Lead Stab Gabber",
+  "cat": "lead",
+  "notes": [
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "lead_4_pluck",
+  "name": "Lead Pluck",
+  "cat": "lead",
+  "notes": [
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "basse_1_reverse",
+  "name": "Basse Reverse",
+  "cat": "basse",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "basse_2_sub",
+  "name": "Basse Sub",
+  "cat": "basse",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "basse_3_distordue",
+  "name": "Basse Distordue",
+  "cat": "basse",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "gain": 0.9
+ },
+ {
+  "id": "basse_4_roulante",
+  "name": "Basse Roulante",
+  "cat": "basse",
+  "notes": [
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47
+  ],
+  "gain": 0.9
+ }
+]

@@ -14,10 +14,17 @@ export function kickNote(snd) {
   const tail = snd.kind === 'kick' ? snd.p.tail : snd.root; if (tail == null) return 60;
   const d = (((S.project.key - tail) % 12) + 12) % 12; return 60 + (d > 6 ? d - 12 : d);
 }
+/** Note de départ d'un son à jouer : la tonique du projet, dans le registre du son. */
+export function homeNote(snd) {
+  if (isKick(snd)) return kickNote(snd);
+  if (snd.melodic) { const mid = (snd.notes[0] + snd.notes.at(-1)) / 2, n = Math.floor(mid / 12) * 12 + S.project.key; return [n - 12, n, n + 12].reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a)); }
+  if (snd.kind === 'kit') return 3;
+  return snd.kind === 'synth' ? S.project.key + ({ basse: 36, nappe: 48 }[snd.cat] ?? 60) : 60;
+}
 /** Clip pour un son. Un son à jouer donne un motif vide : c'est à la personne d'y écrire ses notes. */
 export function clipFor(snd, beat, bpm = S.project.bpm) {
   if (isKick(snd) || snd.kind === 'kit') return newClip({ sound: snd.id, start: beat, len: 4, loop: 4, notes: [] });
-  if (snd.kind === 'synth') return newClip({ sound: snd.id, start: beat, len: 16, loop: 16, notes: [] });
+  if (snd.kind === 'synth' || snd.melodic) return newClip({ sound: snd.id, start: beat, len: 16, loop: 16, notes: [] });
   return newClip({ type: 'audio', sound: snd.id, start: beat, len: Math.max(0.125, seconds(snd) * bpm / 60), offset: 0 });
 }
 export function place(id, ti = selTrack(), beat = Math.round(engine.beat())) {

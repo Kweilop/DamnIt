@@ -2,7 +2,7 @@
 import { S, edit, undo, redo, replaceProject, newProject, packProject, unpackProject, onChange, changed, projectEnd, addSample, uid } from './state.js';
 import { engine, loadAssets, onTransport, renderProject, recorder } from './engine.js';
 import { h, select, toast, dialog, confirmBox } from './ui.js';
-import { STYLES, NOTE_NAMES } from './presets.js';
+import { STYLES, NOTE_NAMES, FACTORY } from './presets.js';
 import { encodeWav, SR } from './dsp.js';
 import { initBande, renderAll, fitZoom, frame, openClip } from './bande.js';
 import { initSon, renderSon, openInLab, frameSon, keyEvent, keyboardActive, keyboardSound, allOff, played, initMidi, micError, toggleEd, undoEd, stopEd } from './son.js';
@@ -141,4 +141,4 @@ io.onSaveAndQuit(async () => { if (await save()) io.quit(); });
   else { if (old) io.clearAutosave(); }
   document.documentElement.dataset.pret = '1';
 })();
-window.__damnit = { S, engine, renderProject, recorder, fitZoom, load, SR };
+window.__damnit = { S, engine, renderProject, recorder, fitZoom, load, SR, sounds: () => [...FACTORY.values()] };

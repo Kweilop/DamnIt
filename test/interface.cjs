@@ -35,6 +35,12 @@ let echecs = 0;
  await w.mouse.click(gb.x+200,gb.y+100,{button:'right'});await w.waitForTimeout(100);ok('effacer note',await P(()=>__damnit.S.project.tracks[4].clips[0].notes.length)===0);await w.mouse.click(gb.x+260,gb.y+100);
  // import kicks originaux
  await w.click('#kicks >> text="Uptempo"');await w.waitForTimeout(100);await w.click('.pad:has-text("Tight")');await w.click('.head .nom >> nth=0');await w.click('#kicks >> text="Poser"');ok('kick original',await P(()=>__damnit.S.project.tracks[0].clips[0]?.sound),await P(()=>__damnit.S.project.tracks[0].clips[0]?.sound));
+ // synthés originaux
+ await w.locator('.item:has-text("Screech Terror")').dragTo(w.locator('.lane[data-i="3"]'),{targetPosition:{x:30,y:20}});await w.waitForTimeout(250);
+ { const q=await w.locator('.grille').boundingBox();await w.mouse.click(q.x+60,q.y+q.height/2);await w.waitForTimeout(150); }
+ const te=await P(()=>__damnit.S.project.tracks[3].clips[0]);ok('screech original posé et joué',te&&te.start===0&&te.notes.length===1&&te.notes[0].n>=60&&te.notes[0].n<=74,JSON.stringify(te?.notes));await w.screenshot({path: path.join(shots, 'synths.png')});
+ const nv=await P(async()=>{const D=__damnit,o={};for(const s of D.sounds().filter(s=>s.melodic||s.notes)){const p=structuredClone(D.S.project);p.tracks.forEach(t=>{t.clips=[]});const n=s.melodic?s.notes[1]:60;p.tracks[0].clips=[{id:'x',type:'notes',sound:s.id,start:0,len:4,loop:4,gain:1,fadeIn:0,fadeOut:0,sweep:null,notes:[{t:0,d:1,n,v:1}]}];const c=await D.renderProject(p,{from:0,to:2,tail:0,dry:true});let m=0;for(const v of c[0])m=Math.max(m,Math.abs(v));o[s.name]=+m.toFixed(2)}return o});
+ ok('24 sons originaux audibles',Object.keys(nv).length===24&&Object.values(nv).every(v=>v>0.05&&v<=1),JSON.stringify(nv));
  // changement de module, clavier
  await w.click('nav >> text="Son"');await w.keyboard.down('KeyS');await w.waitForTimeout(250);const lv=await P(()=>__damnit.engine.level(__damnit.engine.mixer.an));await w.keyboard.up('KeyS');ok('clavier musical',lv>0.02,lv);await w.screenshot({path: path.join(shots, '8-clavier.png')});
  await w.click('#son >> text="Garder ce son" >> nth=0');await w.waitForTimeout(150);ok('garder son',await P(()=>__damnit.S.project.sounds.length)===1);

@@ -14,14 +14,18 @@ export async function loadAssets(base = 'assets/') {
     const b = await dec.decodeAudioData(await (await fetch(`${base}samples/${s.id.slice(4)}.wav`)).arrayBuffer());
     samples.set(s.sampleId, { name: s.name, ch: [b.getChannelData(0).slice()] });
   }));
-  // Kicks échantillonnés, un fichier par note
-  for (const k of await (await fetch(base + 'kicks/index.json')).json()) {
-    await Promise.all(k.notes.map(async m => {
-      const b = await dec.decodeAudioData(await (await fetch(`${base}kicks/${k.id}_${m}.wav`)).arrayBuffer());
-      samples.set(`f:${k.id}_${m}`, { name: k.name, ch: [b.getChannelData(0).slice()] });
-    }));
-    const id = 'smp:' + k.id; FACTORY.set(id, { id, name: k.name, kind: 'sample', cat: 'kick', style: k.style, root: k.root, notes: k.notes, sampleId: `f:${k.id}_${k.root}` });
-  }
+  // Kicks et synthés originaux : un fichier par note
+  const pack = async (dir, define) => {
+    for (const k of await (await fetch(`${base}${dir}/index.json`)).json()) {
+      await Promise.all(k.notes.map(async m => {
+        const b = await dec.decodeAudioData(await (await fetch(`${base}${dir}/${k.id}_${m}.wav`)).arrayBuffer());
+        samples.set(`f:${k.id}_${m}`, { name: k.name, ch: Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c).slice()) });
+      }));
+      const s = { id: 'smp:' + k.id, name: k.name, kind: 'sample', notes: k.notes, ...define(k) }; s.sampleId = `f:${k.id}_${s.root ?? k.notes[0]}`; FACTORY.set(s.id, s);
+    }
+  };
+  await pack('kicks', k => ({ cat: 'kick', style: k.style, root: k.root }));
+  await pack('synths', k => ({ cat: k.cat, melodic: true, gain: k.gain }));
   samples.set('f:impact', { name: 'Impact', ch: renderImpact() });
 }
 
@@ -126,10 +130,11 @@ export function playSound(ctx, dest, sound, note, vel, t, dur, bpm = 150) {
   if (!sound) return null;
   if (sound.kind === 'kit') { const s = getSound(sound.slots[note]); return s && playSound(ctx, dest, s, 60, vel, t, null, bpm); }
   if (sound.kind === 'synth') return playSynth(ctx, dest, { ...SYNTH_DEFAULT, ...sound.p }, note, vel, t, dur, bpm);
+  vel *= sound.gain ?? 1;
   const isKick = sound.kind === 'kick';
   let id = sound.sampleId, semi = note - 60;
   if (sound.notes) { // échantillonné note par note : on prend la plus proche
-    const want = sound.root + semi, near = sound.notes.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+    const want = sound.melodic ? note : sound.root + semi, near = sound.notes.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
     id = `${sound.sampleId.replace(/_\d+$/, '')}_${near}`; semi = want - near;
   }
   const buffer = isKick ? kickBuffer(sound.p, semi) : sampleBuffer(id);
