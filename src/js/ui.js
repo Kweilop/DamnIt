@@ -28,6 +28,26 @@ export function slider(label, min, max, step, value, unit, oninput, { log = fals
   if (def != null) inp.addEventListener('dblclick', () => { inp.value = to(def); put(def); });
   return h('label', { className: 'sl', title: title || null }, h('span', {}, label), out, inp);
 }
+const ARC = 'M9.4 30.6A15 15 0 1 1 30.6 30.6', NS = 'http://www.w3.org/2000/svg';
+const svg = (tag, a, ...k) => { const e = document.createElementNS(NS, tag); for (const [x, v] of Object.entries(a)) e.setAttribute(x, v); e.append(...k); return e; };
+/** Potard : mêmes arguments que slider(). L'arc part du centre quand la plage passe par zéro. */
+export function knob(label, min, max, ...rest) {
+  const el = slider(label, min, max, ...rest), inp = el.querySelector('input'), zero = min < 0 && max > 0 ? -min / (max - min) : 0;
+  const val = svg('path', { d: ARC, pathLength: 100, class: 'val' }), hand = svg('line', { x1: 20, y1: 17, x2: 20, y2: 11 });
+  const paint = () => { const t = (inp.value - inp.min) / (inp.max - inp.min), a = Math.min(t, zero), l = Math.abs(t - zero); val.setAttribute('stroke-dasharray', `${l * 100} 300`); val.setAttribute('stroke-dashoffset', -a * 100); val.style.visibility = l < 0.004 ? 'hidden' : ''; hand.setAttribute('transform', `rotate(${-135 + 270 * t} 20 20)`); };
+  el.className = 'kn'; el.title ||= label; el.prepend(svg('svg', { viewBox: '2 3 36 32', 'aria-hidden': 'true' }, svg('path', { d: ARC }), val, svg('circle', { cx: 20, cy: 20, r: 10.5 }), hand));
+  inp.addEventListener('input', paint); inp.addEventListener('dblclick', paint); paint();
+  const move = d => { const k = +inp.value; inp.value = k + d * (inp.max - inp.min); if (+inp.value !== k) inp.dispatchEvent(new Event('input')); };
+  inp.addEventListener('mousedown', e => e.preventDefault());
+  inp.addEventListener('pointerdown', e => {
+    if (e.button) return; e.preventDefault(); inp.focus({ focusVisible: false }); let y = e.clientY, t = (inp.value - inp.min) / (inp.max - inp.min);
+    drag(e, ev => { t = Math.max(0, Math.min(1, t + (y - ev.clientY) / (ev.shiftKey ? 900 : 170))); y = ev.clientY; move(t - (inp.value - inp.min) / (inp.max - inp.min)); });
+  });
+  inp.addEventListener('wheel', e => { e.preventDefault(); move(-Math.sign(e.deltaY) * Math.max(e.shiftKey ? 0.002 : 0.02, inp.step / (inp.max - inp.min))); }, { passive: false });
+  return el;
+}
+export const css = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
+export const dB = v => (v < 0.001 ? '-∞' : (20 * Math.log10(v)).toFixed(1).replace('.', ',').replace('-0,0', '0,0'));
 export function select(label, options, value, onchange) {
   const s = h('select', { 'aria-label': label, onchange: () => onchange(s.value) }, options.map(([v, n]) => h('option', { value: v }, n)));
   s.value = value; return s;

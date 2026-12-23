@@ -1,7 +1,7 @@
 {
   "name": "damnit",
   "productName": "DamnIt",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "Studio de création rawstyle, hardcore et uptempo",
   "author": "Kweilop",
   "private": true,
@@ -15,8 +15,8 @@
   },
   "devDependencies": {
     "@breezystack/lamejs": "^1.2.7",
-    "@fontsource-variable/sofia-sans": "^5.3.1",
-    "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
+    "@fontsource-variable/saira": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1",

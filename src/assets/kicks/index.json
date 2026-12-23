@@ -190,5 +190,197 @@
    35
   ],
   "root": 29
+ },
+ {
+  "id": "scie_1_euphorique",
+  "name": "Scie euphorique",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "scie_2_tranchante",
+  "name": "Scie tranchante",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "scie_3_rapide",
+  "name": "Scie rapide",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "cogneur_1_classique",
+  "name": "Cogneur classique",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "cogneur_2_sombre",
+  "name": "Cogneur sombre",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "cogneur_3_furieux",
+  "name": "Cogneur furieux",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "massif_1_lourd",
+  "name": "Massif lourd",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "massif_2_grondant",
+  "name": "Massif grondant",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "massif_3_brutal",
+  "name": "Massif brutal",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hache_1_coupe",
+  "name": "Hache coupe",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hache_2_rafale",
+  "name": "Hache rafale",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hache_3_metal",
+  "name": "Hache métal",
+  "style": "signature",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
  }
 ]

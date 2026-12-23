@@ -1,7 +1,7 @@
 // Module son : à gauche on fabrique un son numérique, à droite on transforme un enregistrement
 import { S, edit, getSound, samples, addSample, onChange } from './state.js';
 import { engine, recorder, kickBuffer, playSound, waveList, toBuffer } from './engine.js';
-import { h, slider, select, toast, fit, drawWave, drag } from './ui.js';
+import { h, slider, knob, select, toast, fit, drawWave, drag } from './ui.js';
 import { KICKS, SYNTHS, SYNTH_DEFAULT, LFO_TARGETS, noteName, FACTORY } from './presets.js';
 import { KICK_PARAMS, KICK_DEFAULT, EDIT_FX, SR, rng } from './dsp.js';
 import { addSound, importFiles, AUDIO_FILTER, place, selTrack, kickNote } from './actions.js';
@@ -18,10 +18,10 @@ function loadLab(s) { lab.mode = s.kind; lab.base = s.id; lab.own = s.id[0] === 
 export const labSound = () => ({ id: 'lab', name: lab.name, kind: lab.mode, p: lab.p, cat: lab.cat });
 let scopeCv, kickTimer;
 const put = (o, k, v) => { o[k] = v; if (lab.mode === 'kick') { clearTimeout(kickTimer); kickTimer = setTimeout(drawKick, 60); } };
-function drawKick() { if (lab.mode !== 'kick' || !scopeCv?.clientWidth) return; const x = kickBuffer(lab.p).getChannelData(0), w = scopeCv.clientWidth; drawWave(fit(scopeCv, w, 104), x, 0, x.length, w, 104, '#F26B21'); }
+function drawKick() { if (lab.mode !== 'kick' || !scopeCv?.clientWidth) return; const x = kickBuffer(lab.p).getChannelData(0), w = scopeCv.clientWidth; drawWave(fit(scopeCv, w, 104), x, 0, x.length, w, 104, '#FF2E6E'); }
 
 function renderCrea() {
-  const p = lab.p, sl = (o, k, l, a, b, st, u, x) => slider(l, a, b, st, o[k], u, v => put(o, k, v), x), sec = (n, ...k) => h('section', {}, h('h3', {}, n), ...k), ch = (o, k, l, opt) => select(l, opt, o[k], v => put(o, k, v));
+  const p = lab.p, sl = (o, k, l, a, b, st, u, x) => knob(l, a, b, st, o[k], u, v => put(o, k, v), x), sec = (n, ...k) => { const c = k.filter(e => e.tagName === 'SELECT'); return h('section', {}, h('h3', {}, n), c.length > 0 && h('div', { className: 'choix' }, c), h('div', { className: 'potards' }, k.filter(e => e.tagName !== 'SELECT'))); }, ch = (o, k, l, opt) => select(l, opt, o[k], v => put(o, k, v));
   const own = S.project.sounds.filter(s => s.kind === lab.mode), fac = lab.mode === 'kick' ? KICKS : SYNTHS, groups = [];
   if (lab.mode === 'synth') {
     const osc = (o, n) => sec(n, ch(o, 'wave', 'Forme d’onde', waveList), sl(o, 'lvl', 'Niveau', 0, 1, 0.01, P), sl(o, 'oct', 'Octave', -3, 3, 1, ''), sl(o, 'semi', 'Demi-tons', -12, 12, 1, ''), sl(o, 'uni', 'Voix', 1, 9, 1, ''), sl(o, 'det', 'Désaccord', 0, 80, 1, 'cents'));
@@ -112,10 +112,10 @@ async function recordEd() {
 export function micError(e) { toast(e.name === 'NotAllowedError' ? 'Windows bloque le micro. Ouvre Paramètres, Confidentialité, Microphone, et autorise les applications de bureau.' : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'Aucune entrée audio trouvée. Branche un micro ou une interface, puis réessaie.' : 'L’entrée audio ne s’ouvre pas : ' + e.message, 7000); }
 function paintWave() {
   if (!wave?.clientWidth || !ed.ch) return; const w = wave.clientWidth, hh = wave.clientHeight, g = fit(wave, w, hh), n = ed.ch.length, [v0, v1] = view, X = i => (i - v0) / (v1 - v0) * w;
-  if (ed.sel) { g.fillStyle = '#4A5040'; g.fillRect(X(ed.sel[0]), 0, Math.max(1, X(ed.sel[1]) - X(ed.sel[0])), hh); }
-  ed.ch.forEach((x, c) => { g.save(); g.translate(0, c * hh / n); drawWave(g, x, v0, v1, w, hh / n, '#F0EBDB'); g.restore(); });
-  const beat = SR * 60 / S.project.bpm; if (beat / (v1 - v0) * w > 5) { g.fillStyle = 'rgba(197,198,179,.25)'; for (let b = Math.ceil(v0 / beat); b * beat < v1; b++) g.fillRect(X(b * beat), 0, 1, hh); }
-  if (ed.src) { g.fillStyle = '#F26B21'; g.fillRect(X((engine.ctx.currentTime - ed.t0) * SR), 0, 2, hh); }
+  if (ed.sel) { g.fillStyle = '#17465E'; g.fillRect(X(ed.sel[0]), 0, Math.max(1, X(ed.sel[1]) - X(ed.sel[0])), hh); }
+  ed.ch.forEach((x, c) => { g.save(); g.translate(0, c * hh / n); drawWave(g, x, v0, v1, w, hh / n, '#2DE2FF'); g.restore(); });
+  const beat = SR * 60 / S.project.bpm; if (beat / (v1 - v0) * w > 5) { g.fillStyle = 'rgba(110,135,210,.3)'; for (let b = Math.ceil(v0 / beat); b * beat < v1; b++) g.fillRect(X(b * beat), 0, 1, hh); }
+  if (ed.src) { g.fillStyle = '#FFFFFF'; g.fillRect(X((engine.ctx.currentTime - ed.t0) * SR), 0, 2, hh); }
 }
 async function renderModif() {
   const own = S.project.sounds.filter(s => s.kind === 'sample'), smp = [...FACTORY.values()].filter(s => s.kind === 'sample'), has = !!ed.ch, fx = EDIT_FX[ed.fx], b = (n, fn, off, title, cls) => h('button', { onclick: fn, disabled: !!off, title: title || null, className: cls || '' }, n);
@@ -151,5 +151,5 @@ export function openInLab(id) { openSound(id); }
 export function frameSon() {
   if (ed.src) paintWave();
   if (ed.rec) { meter.style.transform = `scaleX(${Math.min(1, recorder.peak ** 0.6)})`; const c = document.getElementById('chrono'); if (c) c.textContent = 'Enregistrement… ' + ((performance.now() - ed.recAt) / 1000).toFixed(1).replace('.', ',') + ' s'; }
-  if (lab.mode === 'synth' && scopeCv?.clientWidth && engine.mixer) { const an = engine.mixer.an, b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); const w = scopeCv.clientWidth, g = fit(scopeCv, w, 104); let s = 1; while (s < 400 && !(b[s - 1] < 0 && b[s] >= 0)) s++; g.strokeStyle = '#F26B21'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 600; i++) g.lineTo(i / 599 * w, 52 - b[Math.min(1023, s + i)] * 48); g.stroke(); }
+  if (lab.mode === 'synth' && scopeCv?.clientWidth && engine.mixer) { const an = engine.mixer.an, b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); const w = scopeCv.clientWidth, g = fit(scopeCv, w, 104); let s = 1; while (s < 400 && !(b[s - 1] < 0 && b[s] >= 0)) s++; g.strokeStyle = '#2DE2FF'; g.lineWidth = 1.8; g.shadowColor = '#2DE2FF'; g.shadowBlur = 9; g.beginPath(); for (let i = 0; i < 600; i++) g.lineTo(i / 599 * w, 52 - b[Math.min(1023, s + i)] * 48); g.stroke(); }
 }

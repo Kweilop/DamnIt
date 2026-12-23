@@ -89,6 +89,6 @@ export function unpackProject(bytes) {
     for (let c = 0; c < s.c; c++) { ch.push(new Float32Array(bytes.slice(o, o + s.n * 4).buffer)); o += s.n * 4; }
     samples.set(s.id, { name: s.name, ch });
   }
-  for (const t of head.project.tracks) t.fx = { ...FX_DEFAULT, ...t.fx };
+  head.project.tracks.forEach((t, i) => { t.fx = { ...FX_DEFAULT, ...t.fx }; t.color = TRACK_COLORS[i]; });
   return head.project;
 }

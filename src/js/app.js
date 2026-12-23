@@ -1,7 +1,7 @@
 // Démarrage, barre du haut, fichiers, raccourcis, enregistrement
 import { S, edit, undo, redo, replaceProject, newProject, packProject, unpackProject, onChange, changed, projectEnd, addSample, uid } from './state.js';
 import { engine, loadAssets, onTransport, renderProject, recorder } from './engine.js';
-import { h, select, toast, dialog, confirmBox } from './ui.js';
+import { h, select, toast, dialog, confirmBox, fit } from './ui.js';
 import { STYLES, NOTE_NAMES, FACTORY } from './presets.js';
 import { encodeWav, SR } from './dsp.js';
 import { initBande, renderAll, fitZoom, frame, openClip } from './bande.js';
@@ -19,15 +19,24 @@ const io = window.damnit, $ = s => document.querySelector(s), PROJ = [{ name: 'P
 // ---------- Barre du haut ----------
 const icon = d => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`; return t.content.firstChild; };
 const ICO = { start: 'M2 2h2v12H2zM14 2v12L5 8z', play: 'M3 1.5v13L14 8z', stop: 'M3 3h10v10H3z', rec: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', loop: 'M4 3h7V1l4 3-4 3V5H4v3H2V5a2 2 0 0 1 2-2zm8 10H5v2l-4-3 4-3v2h7V8h2v3a2 2 0 0 1-2 2z', metro: 'M6 1h4l3 14H3zm1 2L5.5 11h2L12 3.5l1 .6L9 11h1.6L9 3z' };
+const logo = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF2E6E" d="M0 0h18l6 6v18H6l-6-6z"/><path stroke="#fff" stroke-width="2.2" d="M4.5 5v14M8.5 3v18M12.500 7v10M16.500 9v6M20 10.500v3"/></svg>'; return t.content.firstChild; };
+const spectre = h('canvas', { id: 'spectre', title: 'Spectre de la sortie' }), bars = new Float32Array(40);
+/** Spectre de la sortie générale, en 40 barres du grave à l'aigu. */
+function paintSpectre() {
+  const w = spectre.clientWidth, hh = spectre.clientHeight; if (!w) return; const an = engine.mixer?.an, g = fit(spectre, w, hh), n = Math.min(40, Math.floor(w / 3.6)), bw = w / n, d = an && (paintSpectre.d ??= new Float32Array(an.frequencyBinCount));
+  if (an) an.getFloatFrequencyData(d);
+  for (let i = 0; i < n; i++) { let v = 0; if (an) { const a = Math.floor(1.2 * 340 ** (i / n)), b = Math.max(a + 1, Math.floor(1.2 * 340 ** ((i + 1) / n))); let m = -120; for (let k = a; k < b; k++) m = Math.max(m, d[k]); v = Math.max(0, Math.min(1, (m + 72 + i * 0.35) / 62)); }
+    bars[i] = Math.max(v, bars[i] * 0.88); const y = Math.max(1.5, bars[i] * hh); g.fillStyle = bars[i] > 0.82 ? '#FF2E6E' : bars[i] > 0.02 ? '#2DE2FF' : '#35416A'; g.fillRect(i * bw, hh - y, bw - 1.4, y); }
+}
 let posB, posS, playB, recB;
 function renderTop() {
   const p = S.project, b = (i, t, fn, on, cls) => h('button', { title: t, 'aria-label': t, className: `${cls || ''} ${on ? 'on' : ''}`, 'aria-pressed': on == null ? null : String(!!on), onclick: fn }, icon(ICO[i]));
   const bpm = h('input', { type: 'number', min: 60, max: 300, step: 1, value: p.bpm, onchange: () => { const v = Math.max(60, Math.min(300, +bpm.value || p.bpm)); bpm.value = v; edit(q => { q.bpm = v; }); } });
   posB = document.createTextNode(''); posS = h('small');
   playB = b(engine.playing ? 'stop' : 'play', engine.playing ? 'Arrêter (Espace)' : 'Lire (Espace)', toggle); recB = b('rec', recState ? 'Arrêter l’enregistrement (R)' : 'Enregistrer sur les bandes armées (R)', record, !!recState, 'rec');
-  $('#top').replaceChildren(h('h1', {}, 'DamnIt', h('small', {}, 'bêta')), h('nav', { className: 'seg modules', 'aria-label': 'Modules' }, [['bande', 'Bande-son'], ['son', 'Son']].map(([m, n]) => h('button', { 'aria-pressed': String(S.module === m), onclick: () => show(m) }, n))),
+  $('#top').replaceChildren(h('h1', {}, logo(), h('span', {}, 'DamnIt'), h('small', {}, 'bêta')), h('nav', { className: 'seg modules', 'aria-label': 'Modules' }, [['bande', 'Bande-son'], ['son', 'Son']].map(([m, n]) => h('button', { 'aria-pressed': String(S.module === m), onclick: () => show(m) }, n))),
     h('div', { className: 'transport' }, b('start', 'Revenir au début (Début)', () => engine.seek(0)), playB, recB, b('loop', 'Boucle : glisse sur la règle pour la choisir (B)', () => edit(q => { q.loop.on = !q.loop.on; }), p.loop.on), b('metro', 'Métronome', () => { engine.metro = !engine.metro; renderTop(); }, engine.metro)),
-    h('div', { id: 'pos' }, posB, posS), h('label', {}, 'BPM', bpm), h('label', {}, 'Tonalité', select('Tonalité', NOTE_NAMES.map((n, i) => [i, n + ' min']), p.key, v => edit(q => { q.key = +v; }))),
+    h('div', { id: 'lcd', className: 'ecran' }, h('div', { id: 'pos' }, posB, posS), h('label', {}, 'BPM', bpm), h('label', {}, 'Tonalité', select('Tonalité', NOTE_NAMES.map((n, i) => [i, n + ' min']), p.key, v => edit(q => { q.key = +v; }))), spectre),
     h('span', { className: 'pousse' }), h('button', { className: 'fort', onclick: newTrack }, 'Nouvelle track'), h('button', { onclick: openProject, title: 'Ctrl+O' }, 'Ouvrir'), h('button', { onclick: () => save(), title: 'Ctrl+S. Ctrl+Maj+S pour enregistrer sous un autre nom.' }, 'Enregistrer'), h('button', { onclick: exportBox, title: 'Ctrl+E' }, 'Exporter'), h('button', { onclick: help, title: 'Aide et raccourcis (F1)', 'aria-label': 'Aide' }, '?'));
   title(); paintPos();
 }
@@ -107,7 +116,7 @@ async function mp3(ch, prog, stopped) {
 }
 
 function help() {
-  const k = [['Espace', 'Lire, arrêter'], ['R', 'Enregistrer sur les bandes armées (●)'], ['B', 'Boucle'], ['Ctrl+clic', 'Sélectionner plusieurs bandes ou clips'], ['Alt+glisser', 'Copier un clip en le déplaçant'], ['C', 'Couper le clip à la tête de lecture'], ['Ctrl+D, Suppr', 'Dupliquer, effacer'], ['Ctrl+C, Ctrl+V', 'Copier, coller'], ['Ctrl+Z, Ctrl+Y', 'Annuler, rétablir'], ['Ctrl+molette', 'Zoomer la track'], ['Q S D F G H J K', 'Jouer le synthé (module Son, ou bande armée en « Synthé »)'], ['W, X', 'Changer d’octave'], ['Double-clic', 'Sur la règle : nommer une partie. Sur une bande : nouveau motif vide. Sur un clip : ses notes. Sur un curseur : valeur d’origine']];
+  const k = [['Espace', 'Lire, arrêter'], ['R', 'Enregistrer sur les bandes armées (●)'], ['B', 'Boucle'], ['Ctrl+clic', 'Sélectionner plusieurs bandes ou clips'], ['Alt+glisser', 'Copier un clip en le déplaçant'], ['C', 'Couper le clip à la tête de lecture'], ['Ctrl+D, Suppr', 'Dupliquer, effacer'], ['Ctrl+C, Ctrl+V', 'Copier, coller'], ['Ctrl+Z, Ctrl+Y', 'Annuler, rétablir'], ['Ctrl+molette', 'Zoomer la track'], ['Q S D F G H J K', 'Jouer le synthé (module Son, ou bande armée en « Synthé »)'], ['W, X', 'Changer d’octave'], ['Double-clic', 'Sur la règle : nommer une partie. Sur une bande : nouveau motif vide. Sur un clip : ses notes. Sur un potard : valeur d’origine'], ['Potards', 'Glisse vers le haut ou le bas. Maj pour régler finement, molette aussi']];
   const d = dialog(h('h2', {}, 'Aide'), h('dl', {}, k.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])), h('div', { className: 'fin' }, h('button', { className: 'fort', onclick: () => d.close() }, 'Fermer')));
 }
 
@@ -129,7 +138,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 addEventListener('unhandledrejection', e => { console.error(e.reason); toast('Une action a échoué : ' + (e.reason?.message || e.reason)); });
 
 // ---------- Démarrage ----------
-function loop() { const b = engine.beat(); if (S.module === 'bande') frame(b); else frameSon(); if (engine.playing) paintPos(); requestAnimationFrame(loop); }
+function loop() { const b = engine.beat(); paintSpectre(); if (S.module === 'bande') frame(b); else frameSon(); if (engine.playing) paintPos(); requestAnimationFrame(loop); }
 let saveTimer;
 onChange((w, tag) => { if (engine.mixer) engine.mixer.update(S.project); if (w === 'load' || (w === 'project' && !tag?.startsWith('s:'))) renderTop(); else title(); if (w === 'project') { clearTimeout(saveTimer); saveTimer = setTimeout(() => { if (S.dirty && !recState) io.autosave(packProject()).catch(() => {}); }, 4000); } });
 io.onSaveAndQuit(async () => { if (await save()) io.quit(); });

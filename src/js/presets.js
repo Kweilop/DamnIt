@@ -82,4 +82,4 @@ export const STYLES = {
 };
 export const NOTE_NAMES = ['Do', 'Do♯', 'Ré', 'Ré♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 export const noteName = m => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
-export const TRACK_COLORS = ['#F2742B', '#D9C45A', '#5FB3A1', '#E05B7A', '#8E8BE0', '#6FA8DC', '#B8C46A', '#E8E2CF'];
+export const TRACK_COLORS = ['#FF2E6E', '#FFB020', '#A4F23A', '#FF63E4', '#2DE2FF', '#5E8BFF', '#A574FF', '#DCE6FF'];

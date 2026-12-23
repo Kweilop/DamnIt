@@ -6,7 +6,7 @@ Studio Windows pour créer des tracks rawstyle, hardcore et uptempo entières.
 
 **Bande-son**
 - 8 bandes sélectionnables et superposables, avec clips à déplacer, couper, dupliquer et allonger.
-- Kicks : une trentaine de kicks par style, écoutables, à glisser sur une bande ou à remplacer d'un clic.
+- Kicks : une quarantaine de kicks par famille ou par style, écoutables, à glisser sur une bande ou à remplacer d'un clic.
 - Gestion du son : volume, égaliseur, distorsion, filtre, modulation calée au tempo, écho, réverbération, pompage au kick.
 - Enregistrement au micro, en entrée ligne ou au synthé (clavier d'ordinateur ou MIDI).
 - « Assembler » mélange plusieurs bandes en un seul son.
@@ -40,11 +40,11 @@ npm run dist              # fabriquer l'installateur dans dist/
 | `src/js/bande.js`, `src/js/son.js` | Les deux modules |
 | `src/js/state.js` | Projet, annulation, fichier `.damnit` |
 
-Pour remplacer les kicks échantillonnés : `node tools/build-kicks.mjs <dossier>`. Pour les synthés originaux : `node tools/build-synths.mjs <dossier>`.
+Pour remplacer les kicks échantillonnés : `node tools/build-kicks.mjs <dossier Kicks_originaux> <dossier Kicks_signature>`. Pour les synthés originaux : `node tools/build-synths.mjs <dossier>`.
 
 ## Origine des sons
 
 - Boîtes à rythmes : MckSamplePacks (CC0).
 - Formes d'onde : Adventure Kid Waveforms, AKWF (CC0).
 - Kicks et synthés originaux, kicks et synthés réglables : calculés pour ce projet, sans sample extérieur.
-- Polices Sofia Sans (OFL). Encodage MP3 : lamejs (LGPL-3.0).
+- Polices Chakra Petch et Saira (OFL). Encodage MP3 : lamejs (LGPL-3.0).

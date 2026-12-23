@@ -1,10 +1,10 @@
 // Module bande-son : 8 bandes, doublure à kicks, mixage, éditeur de clip, bibliothèque
 import { S, edit, changed, getSound, samples, findClip, clipEnd, projectEnd, onChange } from './state.js';
 import { engine, recorder, kickBuffer } from './engine.js';
-import { h, slider, select, toast, fit, drawWave, drag, confirmBox, dialog } from './ui.js';
+import { h, slider, knob, dB, select, toast, fit, drawWave, drag, confirmBox, dialog } from './ui.js';
 import { SAMPLES, SYNTHS, KIT, STYLES, FACTORY, noteName } from './presets.js';
 import { place, clipFor, kickNote, homeNote, importFiles, AUDIO_FILTER, isKick, removeClips, duplicate, splitAtHead, mergeTracks, selTrack, newClip } from './actions.js';
-import { SR } from './dsp.js';
+import { SR, biquad } from './dsp.js';
 
 const root = document.getElementById('bande'), HEAD = 226;
 let ppb = 20, snap = 1, tab = 'mix', kickTab = 'raw', search = '', openLab = () => {};
@@ -35,13 +35,13 @@ function pickTrack(i, multi) {
   changed('sel');
 }
 
-function drawClip(c, cv, w, hh) {
+function drawClip(c, cv, w, hh, t) {
   const vw = Math.min(w, 2600), g = fit(cv, vw, hh), snd = getSound(c.sound); if (!snd) return;
   if (c.type === 'audio') {
     const s = samples.get(snd.sampleId); if (!s) return; const o = (c.offset || 0) * SR;
-    return drawWave(g, s.ch[0], o, o + c.len * 60 / S.project.bpm * SR, vw, hh, 'rgba(31,35,27,.85)');
+    return drawWave(g, s.ch[0], o, o + c.len * 60 / S.project.bpm * SR, vw, hh, t.color);
   }
-  g.fillStyle = 'rgba(31,35,27,.85)'; const ns = c.notes.map(n => n.n), lo = Math.min(...ns) - 1, hi = Math.max(...ns) + 1, k = vw / c.len, nh = Math.max(2, Math.min(5, hh / (hi - lo + 1)));
+  g.fillStyle = t.color; const ns = c.notes.map(n => n.n), lo = Math.min(...ns) - 1, hi = Math.max(...ns) + 1, k = vw / c.len, nh = Math.max(2, Math.min(5, hh / (hi - lo + 1)));
   for (let l = 0; l * c.loop < c.len; l++) for (const n of c.notes) { const x = l * c.loop + n.t; if (x < c.len && n.t < c.loop) g.fillRect(x * k, (hi - n.n) / (hi - lo) * (hh - nh), Math.max(1, Math.min(n.d, c.len - x) * k - 1), nh); }
 }
 /** Les clips qui se superposent se partagent la hauteur de la bande. */
@@ -58,7 +58,7 @@ function clipEl(c, t, ti, [l, n], laneH) {
   if (old?.key === key) return old;
   const w = Math.max(5, c.len * ppb), cv = h('canvas');
   const el = h('div', { className: `clip ${sel ? 'sel' : ''}`, title: snd?.name || 'Son absent', style: { '--c': t.color, left: c.start * ppb + 'px', width: w + 'px', top: 1 + l * hh + 'px', height: hh + 'px' }, onpointerdown: e => grab(e, c, ti, el) }, cv, h('b', {}, snd?.name || 'Son absent'), h('i'));
-  if (hh > 22) drawClip(c, cv, w, hh - 17); else cv.remove();
+  if (hh > 22) drawClip(c, cv, w, hh - 19, t); else cv.remove();
   return { key, el };
 }
 function grab(e, c, ti, el) {
@@ -168,18 +168,27 @@ function renderKicks() {
   const list = kickTab === 'miens' ? own : kickTab === 'autres' ? all.filter(k => !k.style) : all.filter(k => k.style === kickTab);
   const top = kicksEl.querySelector('.pads')?.scrollTop || 0;
   const pads = list.map(k => {
-    const cv = h('canvas'), b = h('button', { className: 'pad ' + (S.kick === k.id ? 'on' : ''), title: 'Clic : écouter et choisir. Glisser : poser sur une bande.', 'aria-pressed': String(S.kick === k.id), ...dragSrc(k.id), onclick: () => { S.kick = k.id; engine.preview(k, tuned(k)); renderKicks(); } }, k.name, cv);
-    const x = kickWave(k); if (x) drawWave(fit(cv, 110, 34), x, 0, x.length, 110, 34, S.kick === k.id ? '#F26B21' : '#F0EBDB'); return b;
+    const cv = h('canvas'), b = h('button', { className: 'pad ' + (S.kick === k.id ? 'on' : ''), title: 'Clic : écouter et choisir. Glisser : poser sur une bande.', 'aria-pressed': String(S.kick === k.id), ...dragSrc(k.id), onclick: () => { S.kick = k.id; engine.preview(k, tuned(k)); renderKicks(); sweepKick(); } }, k.name, cv);
+    const x = kickWave(k); if (x) drawWave(fit(cv, 92, 19), x, 0, x.length, 92, 19, S.kick === k.id ? '#FFFFFF' : '#FF2E6E'); return b;
   });
   const k = getSound(S.kick);
-  kicksEl.replaceChildren(h('div', { className: 'ligne' }, h('h2', {}, 'Kicks'), h('span', { className: 'pousse' }), h('div', { className: 'seg', role: 'tablist' }, [['raw', 'Raw'], ['hardcore', 'Hardcore'], ['uptempo', 'Uptempo'], ['autres', '909/808'], ['miens', 'Miens']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(kickTab === id), onclick: () => { kickTab = id; renderKicks(); } }, n)))),
-    pads.length ? h('div', { className: 'pads' }, pads) : h('div', { className: 'pads', style: { display: 'block' } }, 'Aucun kick à toi pour l’instant. Choisis un kick puis « Modifier », ou importe un WAV.'),
-    h('div', { className: 'ligne' }, h('button', { disabled: !k, title: 'Ajoute une mesure vide sur la bande sélectionnée, à la tête de lecture : à toi d’y placer les coups', onclick: () => put(S.kick, selTrack(), Math.floor(engine.beat() / 4) * 4) }, 'Poser'),
+  kicksEl.replaceChildren(h('div', { className: 'ligne' }, h('h2', {}, 'Kicks'), h('div', { className: 'seg', role: 'tablist' }, [['signature', 'Signature'], ['raw', 'Raw'], ['hardcore', 'Hardcore'], ['uptempo', 'Uptempo'], ['autres', '909'], ['miens', 'Miens']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(kickTab === id), onclick: () => { kickTab = id; renderKicks(); } }, n)))),
+    kickScreen(k), pads.length ? h('div', { className: 'pads ' + kickTab }, pads) : h('div', { className: 'pads', style: { display: 'block' } }, 'Aucun kick à toi pour l’instant. Choisis un kick puis « Modifier », ou importe un WAV.'),
+    h('div', { className: 'ligne' }, h('button', { className: 'fort', disabled: !k, title: 'Ajoute une mesure vide sur la bande sélectionnée, à la tête de lecture : à toi d’y placer les coups', onclick: () => put(S.kick, selTrack(), Math.floor(engine.beat() / 4) * 4) }, 'Poser'),
       h('button', { disabled: !k, title: 'Remplace le kick des clips sélectionnés, ou de toute la bande sélectionnée', onclick: swapKick }, 'Remplacer'),
       kickTab === 'miens' ? h('button', { onclick: async () => { for (const id of await importFiles(await window.damnit.open({ filters: AUDIO_FILTER, multi: true }), 'kick')) S.kick = id; renderKicks(); } }, 'Importer') : h('button', { disabled: !k, onclick: () => openLab(S.kick) }, 'Modifier')));
   kicksEl.querySelector('.pads').scrollTop = top;
 }
 const tuned = kickNote;
+/** Grand écran du kick choisi : sa forme d'onde, sa note et sa durée. */
+let kickMs = 300;
+function kickScreen(k) {
+  const x = k && kickWave(k), cv = h('canvas'); if (!x) return h('div', { className: 'ecran' });
+  kickMs = x.length / SR * 1000; const tail = k.kind === 'kick' ? k.p.tail : k.root;
+  requestAnimationFrame(() => { const w = cv.clientWidth, g = cv.isConnected && fit(cv, w, 64); if (!g) return; const f = g.createLinearGradient(0, 0, w, 0); f.addColorStop(0, '#FFFFFF'); f.addColorStop(0.16, '#FF5C8D'); f.addColorStop(1, '#FF2E6E'); g.translate(0, 21); drawWave(g, x, 0, x.length, w, 40, f); });
+  return h('div', { className: 'ecran' }, cv, h('b', {}, k.name), h('span', {}, `${tail == null ? '' : noteName(tail + tuned(k) - 60) + ', '}${Math.round(kickMs)} ms`), h('div', { className: 'balai' }));
+}
+function sweepKick() { kicksEl.querySelector('.balai')?.animate([{ left: 0, opacity: 1 }, { left: '100%', opacity: 1 }], { duration: kickMs }); }
 function swapKick() {
   const k = getSound(S.kick), t = S.project.tracks[selTrack()], hit = c => c.type === 'notes' && isKick(getSound(c.sound)) && (![...S.selClips].some(id => isKick(getSound(findClip(id)[0]?.sound))) || S.selClips.has(c.id));
   const cl = S.selClips.size ? S.project.tracks.flatMap(x => x.clips).filter(c => S.selClips.has(c.id) && isKick(getSound(c.sound))) : t.clips.filter(hit);
@@ -192,24 +201,39 @@ function swapKick() {
 // ---------- Mixage ----------
 const setT = (i, fn, tag) => edit(p => fn(p.tracks[i]), 's:' + tag + i);
 function strip(t, i) {
-  const vu = h('i'); mvus[i] = vu; const out = h('output', {}, Math.round(t.vol * 100));
-  const f = h('input', { type: 'range', min: 0, max: 1.25, step: 0.01, 'aria-label': `Volume ${t.name}`, oninput: () => { out.textContent = Math.round(f.value * 100); setT(i, x => { x.vol = +f.value; }, 'vol'); }, ondblclick: () => { f.value = 0.8; f.dispatchEvent(new Event('input')); } }); f.value = t.vol;
-  return h('div', { className: 'tr ' + (S.selTracks.has(i) ? 'sel' : ''), style: { '--c': t.color }, onclick: e => { if (e.target !== f && !S.selTracks.has(i)) pickTrack(i, e.ctrlKey); } }, h('b', { title: t.name }, t.name), h('div', { className: 'corps' }, f, h('div', { className: 'vum' }, vu)), out);
+  const vu = h('i'); mvus[i] = vu; const out = h('output', {}, dB(t.vol ** 1.5));
+  const f = h('input', { type: 'range', min: 0, max: 1.25, step: 0.01, 'aria-label': `Volume ${t.name}`, oninput: () => { out.textContent = dB(f.value ** 1.5); setT(i, x => { x.vol = +f.value; }, 'vol'); }, ondblclick: () => { f.value = 0.8; f.dispatchEvent(new Event('input')); } }); f.value = t.vol;
+  return h('div', { className: 'tr ' + (S.selTracks.has(i) ? 'sel' : ''), style: { '--c': t.color }, onclick: e => { if (e.target !== f && !S.selTracks.has(i)) pickTrack(i, e.ctrlKey); } }, h('b', { title: t.name }, t.name), h('div', { className: 'corps' }, f, h('div', { className: 'vum' }, vu, h('u'))), out);
 }
 function fxPanel(i) {
-  const t = S.project.tracks[i], f = t.fx, s = (k, label, a, b, st, u, o) => slider(label, a, b, st, f[k], u, v => setT(i, x => { x.fx[k] = v; }, k), o), P = '%01';
-  const sec = (n, ...k) => h('section', {}, h('h3', {}, n), ...k), ch = (k, l, o) => select(l, o, f[k], v => edit(p => { p.tracks[i].fx[k] = isNaN(+v) ? v : +v; }));
-  return h('div', { className: 'fx' },
-    sec('Égaliseur', s('low', 'Graves', -24, 12, 0.5, 'dB', { def: 0 }), s('mid', 'Médiums', -18, 18, 0.5, 'dB', { def: 0 }), s('midf', 'Fréquence', 200, 6000, 10, 'Hz', { log: true, def: 1200 }), s('high', 'Aigus', -24, 12, 0.5, 'dB', { def: 0 })),
-    sec('Caractère', s('drive', 'Distorsion', 0, 1, 0.01, P, { def: 0 }), slider('Panoramique', -1, 1, 0.01, t.pan, v => (Math.abs(v) < 0.01 ? 'centre' : Math.round(Math.abs(v) * 100) + (v < 0 ? ' G' : ' D')), v => setT(i, x => { x.pan = v; }, 'pan'), { def: 0 }), s('duck', 'Pompage', 0, 1, 0.01, P, { def: 0, title: 'Baisse la bande à chaque kick' })),
-    sec('Filtre', ch('ftype', 'Type de filtre', [['off', 'Désactivé'], ['lowpass', 'Passe-bas'], ['highpass', 'Passe-haut'], ['bandpass', 'Passe-bande']]), s('cut', 'Coupure', 60, 18000, 1, 'Hz', { log: true, def: 8000 }), s('res', 'Résonance', 0.3, 18, 0.1, '', { def: 1 })),
-    sec('Modulation', ch('mod', 'Cible de la modulation', [['off', 'Désactivée'], ['filtre', 'Filtre'], ['volume', 'Volume'], ['panoramique', 'Panoramique']]), h('div', { className: 'seg' }, ch('modRate', 'Vitesse', [[0.0625, '4 mesures'], [0.25, '1 mesure'], [0.5, '2 temps'], [1, '1 temps'], [2, '1/2'], [3, '1/3'], [4, '1/4'], [8, '1/8']]), ch('modWave', 'Forme', [['sine', 'Ronde'], ['triangle', 'Triangle'], ['sawtooth', 'Rampe'], ['square', 'Hachée']])), s('modDepth', 'Profondeur', 0, 1, 0.01, P, { def: 0.5 })),
-    sec('Espace', s('delay', 'Écho', 0, 1, 0.01, P, { def: 0 }), s('reverb', 'Réverbération', 0, 1, 0.01, P, { def: 0 })));
+  const t = S.project.tracks[i], f = t.fx, P = '%01', cv = h('canvas'), draw = () => drawCurve(cv, S.project.tracks[i]);
+  const s = (k, label, a, b, st, u, o) => knob(label, a, b, st, f[k], u, v => { setT(i, x => { x.fx[k] = v; }, k); draw(); }, o);
+  const sec = (n, choix, ...k) => h('section', {}, h('h3', {}, n), h('div', { className: 'cote' }, choix && h('div', { className: 'choix' }, choix), h('div', { className: 'potards' }, k))), ch = (k, l, o) => select(l, o, f[k], v => edit(p => { p.tracks[i].fx[k] = isNaN(+v) ? v : +v; }));
+  requestAnimationFrame(draw);
+  return h('div', { className: 'fx', style: { '--c': t.color } }, h('div', { className: 'ecran', title: 'Courbe de l’égaliseur et du filtre' }, cv),
+    sec('Égaliseur', null, s('low', 'Graves', -24, 12, 0.5, 'dB', { def: 0 }), s('mid', 'Médiums', -18, 18, 0.5, 'dB', { def: 0 }), s('midf', 'Fréquence', 200, 6000, 10, 'Hz', { log: true, def: 1200 }), s('high', 'Aigus', -24, 12, 0.5, 'dB', { def: 0 })),
+    sec('Caractère', null, s('drive', 'Distorsion', 0, 1, 0.01, P, { def: 0 }), knob('Panoramique', -1, 1, 0.01, t.pan, v => (Math.abs(v) < 0.01 ? 'centre' : Math.round(Math.abs(v) * 100) + (v < 0 ? ' G' : ' D')), v => setT(i, x => { x.pan = v; }, 'pan'), { def: 0 }), s('duck', 'Pompage', 0, 1, 0.01, P, { def: 0, title: 'Baisse la bande à chaque kick' })),
+    sec('Filtre', [ch('ftype', 'Type de filtre', [['off', 'Désactivé'], ['lowpass', 'Passe-bas'], ['highpass', 'Passe-haut'], ['bandpass', 'Passe-bande']])], s('cut', 'Coupure', 60, 18000, 1, 'Hz', { log: true, def: 8000 }), s('res', 'Résonance', 0.3, 18, 0.1, '', { def: 1 })),
+    sec('Modulation', [ch('mod', 'Cible de la modulation', [['off', 'Désactivée'], ['filtre', 'Filtre'], ['volume', 'Volume'], ['panoramique', 'Panoramique']]), ch('modRate', 'Vitesse', [[0.0625, '4 mesures'], [0.25, '1 mesure'], [0.5, '2 temps'], [1, '1 temps'], [2, '1/2'], [3, '1/3'], [4, '1/4'], [8, '1/8']]), ch('modWave', 'Forme', [['sine', 'Ronde'], ['triangle', 'Triangle'], ['sawtooth', 'Rampe'], ['square', 'Hachée']])], s('modDepth', 'Profondeur', 0, 1, 0.01, P, { def: 0.5 })),
+    sec('Espace', null, s('delay', 'Écho', 0, 1, 0.01, P, { def: 0 }), s('reverb', 'Réverbération', 0, 1, 0.01, P, { def: 0 })));
+}
+/** Réponse en fréquence de la bande, de 30 Hz à 18 kHz. */
+function drawCurve(cv, t) {
+  if (!cv.isConnected) return; const w = cv.clientWidth, hh = cv.clientHeight, g = fit(cv, w, hh), f = t.fx, X = hz => Math.log(hz / 30) / Math.log(600) * w, Y = d => hh / 2 - d / 26 * hh / 2;
+  const TY = { lowpass: 'lp', highpass: 'hp', bandpass: 'bp' }[f.ftype], fl = [biquad('ls', 160, 0.707, f.low, SR), biquad('peak', f.midf, 0.9, f.mid, SR), biquad('hs', 5000, 0.707, f.high, SR), ...(TY ? [biquad(TY, f.cut, TY === 'bp' ? f.res : 10 ** (f.res / 20), 0, SR)] : [])];
+  g.font = '10.5px Saira'; for (const [hz, n] of [[100, '100'], [1000, '1 k'], [10000, '10 k']]) { g.fillStyle = '#232C49'; g.fillRect(X(hz), 0, 1, hh); g.fillStyle = '#8E9BBF'; g.fillText(n, X(hz) + 4, hh - 5); }
+  g.fillStyle = '#232C49'; g.fillRect(0, hh / 2, w, 1); g.beginPath();
+  for (let x = 0; x <= w; x += 2) {
+    const o = 2 * Math.PI * 30 * 600 ** (x / w) / SR; let m = 1;
+    for (const [b0, b1, b2, a1, a2] of fl) { const c = Math.cos(o), s = Math.sin(o), c2 = Math.cos(2 * o), s2 = Math.sin(2 * o); m *= Math.hypot(b0 + b1 * c + b2 * c2, b1 * s + b2 * s2) / Math.hypot(1 + a1 * c + a2 * c2, a1 * s + a2 * s2); }
+    g.lineTo(x, Math.max(-9, Math.min(hh + 9, Y(20 * Math.log10(m + 1e-6)))));
+  }
+  g.strokeStyle = t.color; g.lineWidth = 1.8; g.shadowColor = t.color; g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0; g.lineTo(w, hh); g.lineTo(0, hh); g.globalAlpha = 0.13; g.fillStyle = t.color; g.fill();
 }
 function mixPanel() {
-  const m = slider('Volume général', 0, 1.5, 0.01, S.project.master, '', v => edit(p => { p.master = v; }, 's:master')).querySelector('input'), vu = h('i'), out = h('output', {}, Math.round(S.project.master * 100)); mvus[8] = vu;
-  m.addEventListener('input', () => { out.textContent = Math.round(m.value * 100); });
-  return h('div', { className: 'mix' }, h('div', { className: 'tranches' }, S.project.tracks.map(strip), h('div', { className: 'tr general' }, h('b', {}, 'Général'), h('div', { className: 'corps' }, m, h('div', { className: 'vum' }, vu)), out)), fxPanel(selTrack()));
+  const m = slider('Volume général', 0, 1.5, 0.01, S.project.master, '', v => edit(p => { p.master = v; }, 's:master')).querySelector('input'), vu = h('i'), out = h('output', {}, dB(S.project.master)); mvus[8] = vu;
+  m.addEventListener('input', () => { out.textContent = dB(+m.value); });
+  return h('div', { className: 'mix' }, h('div', { className: 'tranches' }, S.project.tracks.map(strip), h('div', { className: 'tr general' }, h('b', {}, 'Général'), h('div', { className: 'corps' }, m, h('div', { className: 'vum' }, vu, h('u'))), out)), fxPanel(selTrack()));
 }
 
 // ---------- Éditeur de clip ----------
@@ -235,8 +259,8 @@ function noteGrid(c, t, snd, up) {
   let W = 600, notes = c.notes, ghost = null; const HH = rows.length * RH, X = b => LW + b / c.loop * (W - LW), rowOf = n => rows.findIndex(r => r[0] === n), q = b => Math.floor(b / gridStep + 1e-6) * gridStep;
   const paint = () => {
     const g = fit(cv, W, HH);
-    rows.forEach(([n, label], r) => { const black = !kit && !kick && [1, 3, 6, 8, 10].includes(n % 12), zero = (kick && n === home) || (!kit && !kick && n % 12 === S.project.key); g.fillStyle = zero ? '#4A5040' : black ? '#262B21' : '#30352A'; g.fillRect(0, r * RH, W, RH - 1); g.fillStyle = zero ? '#F0EBDB' : '#C5C6B3'; g.font = '12px Sofia'; g.fillText(label, 6, r * RH + RH / 2 + 4); });
-    for (let b = 0; b <= c.loop + 1e-6; b += gridStep) { const m = Math.abs(b / 4 - Math.round(b / 4)) < 1e-4, w = Math.abs(b - Math.round(b)) < 1e-4; g.fillStyle = m ? '#C5C6B3' : w ? 'rgba(197,198,179,.4)' : 'rgba(197,198,179,.13)'; g.fillRect(X(b), 0, 1, HH); }
+    rows.forEach(([n, label], r) => { const black = !kit && !kick && [1, 3, 6, 8, 10].includes(n % 12), zero = (kick && n === home) || (!kit && !kick && n % 12 === S.project.key); g.fillStyle = zero ? '#1B3A55' : black ? '#0A0D18' : '#121729'; g.fillRect(0, r * RH, W, RH - 1); g.fillStyle = zero ? '#2DE2FF' : '#8E9BBF'; g.font = '11.5px Saira'; g.fillText(label, 6, r * RH + RH / 2 + 4); });
+    for (let b = 0; b <= c.loop + 1e-6; b += gridStep) { const m = Math.abs(b / 4 - Math.round(b / 4)) < 1e-4, w = Math.abs(b - Math.round(b)) < 1e-4; g.fillStyle = m ? '#5D6EA6' : w ? 'rgba(110,135,210,.42)' : 'rgba(110,135,210,.15)'; g.fillRect(X(b), 0, 1, HH); }
     for (const n of notes) { const r = rowOf(n.n); if (r < 0) continue; g.globalAlpha = 0.45 + 0.55 * n.v; g.fillStyle = n === ghost ? '#fff' : t.color; g.fillRect(X(n.t) + 1, r * RH + 1, Math.max(4, X(n.t + n.d) - X(n.t) - 2), RH - 3); g.globalAlpha = 1; }
   };
   const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - LW) / (W - LW) * c.loop, rows[Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientY - r.top) / RH)))][0]]; };
@@ -279,6 +303,7 @@ function renderBiblio() {
 }
 
 // ---------- Rafraîchissement ----------
+const peaks = [];
 let soundsKey = '';
 export function renderAll() { renderTimeline(); renderKicks(); renderBottom(); renderBiblio(); }
 export function initBande(open) {
@@ -295,6 +320,7 @@ export function frame(beat) {
   tete.style.transform = `translateX(${HEAD + beat * ppb}px)`; tete.style.visibility = beat * ppb < tl.scrollLeft - 1 ? 'hidden' : '';
   if (engine.playing) { const x = beat * ppb, v = tl.clientWidth - HEAD; if (x > tl.scrollLeft + v * 0.92 || x < tl.scrollLeft) tl.scrollLeft = x - v * 0.08; }
   if (!engine.mixer) return;
-  engine.mixer.tr.forEach((t, i) => { const l = Math.min(1, engine.level(t.an) ** 0.6), a = S.armed.has(i) && S.project.tracks[i].source === 'micro' ? Math.max(l, recorder.peak ** 0.6) : l; if (vus[i]) vus[i].style.transform = `scaleX(${a})`; if (mvus[i]) mvus[i].style.clipPath = `inset(${100 - l * 100}% 0 0 0)`; });
-  if (mvus[8]) mvus[8].style.clipPath = `inset(${100 - Math.min(1, engine.level(engine.mixer.an) ** 0.6) * 100}% 0 0 0)`;
+  const show = (i, l) => { const v = mvus[i]; if (!v) return; const p = peaks[i] = Math.max(l, (peaks[i] || 0) - 0.006); v.style.clipPath = `inset(${100 - l * 100}% 0 0 0)`; const u = v.nextSibling.style; u.bottom = `calc(${p * 100}% - 2px)`; u.opacity = p > 0.02 ? 1 : 0; };
+  engine.mixer.tr.forEach((t, i) => { const l = Math.min(1, engine.level(t.an) ** 0.6), a = S.armed.has(i) && S.project.tracks[i].source === 'micro' ? Math.max(l, recorder.peak ** 0.6) : l; if (vus[i]) vus[i].style.transform = `scaleX(${a})`; show(i, l); });
+  show(8, Math.min(1, engine.level(engine.mixer.an) ** 0.6));
 }

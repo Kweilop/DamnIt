@@ -16,7 +16,8 @@ async function writeSafe(file, data) { // écrit à côté puis remplace : jamai
 }
 
 function createWindow() {
-  win = new BrowserWindow({ width: 1480, height: 920, minWidth: 1180, minHeight: 700, backgroundColor: '#2F3329', title: 'DamnIt', show: false,
+  win = new BrowserWindow({ width: 1480, height: 920, minWidth: 1180, minHeight: 700, backgroundColor: '#06070F', title: 'DamnIt', show: false,
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#111628', symbolColor: '#8E9BBF', height: 57 },
     icon: path.join(SRC, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
