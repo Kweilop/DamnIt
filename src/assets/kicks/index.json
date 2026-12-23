@@ -1,0 +1,194 @@
+[
+ {
+  "id": "rawstyle_1_classic",
+  "name": "Classic",
+  "style": "raw",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "rawstyle_2_gated",
+  "name": "Gated",
+  "style": "raw",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "rawstyle_3_zaag",
+  "name": "Zaag",
+  "style": "raw",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "rawstyle_4_deep",
+  "name": "Deep",
+  "style": "raw",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hardcore_1_gabber909",
+  "name": "Gabber909",
+  "style": "hardcore",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hardcore_2_mainstream",
+  "name": "Mainstream",
+  "style": "hardcore",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hardcore_3_industrial",
+  "name": "Industrial",
+  "style": "hardcore",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "hardcore_4_punch",
+  "name": "Punch",
+  "style": "hardcore",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "uptempo_1_tight",
+  "name": "Tight",
+  "style": "uptempo",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "uptempo_2_piep",
+  "name": "Piep",
+  "style": "uptempo",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "uptempo_3_distorted",
+  "name": "Distorted",
+  "style": "uptempo",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ },
+ {
+  "id": "uptempo_4_terror",
+  "name": "Terror",
+  "style": "uptempo",
+  "notes": [
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ],
+  "root": 29
+ }
+]

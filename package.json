@@ -1,0 +1,74 @@
+{
+  "name": "damnit",
+  "productName": "DamnIt",
+  "version": "0.1.0-beta.1",
+  "description": "Studio de création rawstyle, hardcore et uptempo",
+  "author": "MaxWell",
+  "private": true,
+  "main": "main.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "dist": "electron-builder --win --x64",
+    "test:interface": "node test/interface.cjs"
+  },
+  "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
+    "@fontsource-variable/sofia-sans": "^5.3.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "resedit": "^3.1.1"
+  },
+  "build": {
+    "appId": "fr.kweilop.damnit",
+    "productName": "DamnIt",
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "artifactName": "DamnIt-installation-${version}.exe"
+    },
+    "fileAssociations": [
+      {
+        "ext": "damnit",
+        "name": "Projet DamnIt"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kweilop/DamnIt.git"
+  }
+}

@@ -1,0 +1,36 @@
+name: Application Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --publish never
+      - name: Installer DamnIt
+        shell: pwsh
+        run: |
+          $i = Get-ChildItem dist/DamnIt-installation-*.exe | Select-Object -First 1
+          $p = Start-Process $i.FullName -ArgumentList '/S','/currentuser' -Wait -PassThru
+          if ($p.ExitCode) { throw "Installation : code $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter DamnIt.exe | Select-Object -First 1
+          if (-not $exe) { throw 'DamnIt.exe introuvable après installation' }
+          "DAMNIT_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Parcourir l'interface dans l'application installée
+        shell: pwsh
+        run: node test/interface.cjs "$env:DAMNIT_EXE"
+        env: { CAPTURES: captures }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: captures, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: DamnIt-installation, path: dist/DamnIt-installation-*.exe, compression-level: 0 }
